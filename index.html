@@ -274,7 +274,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.15 · 170</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.15 · 171</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -588,7 +588,11 @@ const TC = ["#cfe4ec","#95c4d4","#4f9fb9","#1f6f8f","#0a3d58"];
 const SKEY = "hongdae-imjang-v1";
 const noneLabel = (d) => d.cls === "closed" ? "폐업" : d.cls === "reg" ? "미등록" : d.cls === "hid" ? "매출 비공개" : "오픈업 미확인";
 const noneFull = (d) => d.cls === "closed" ? "폐업 (현장 확인)" : d.cls === "reg" ? "오픈업 미등록 (검색 안 됨)" : d.cls === "hid" ? "매출 비공개 (점주 요청)" : "오픈업 미확인 (미등록·비공개 구분 전)";
-const isOld = (d) => d.mo && d.mo !== "8월" && d.mo !== "9월";
+// 최신 기준월 = 데이터에 있는 가장 늦은 기준월. 그 달과 직전 2개월(예: 10·9·8월)은 최신으로 보고, 그보다 오래된 달만 "최신 아님"
+const ymIdx = (d) => { const b = baseYM(d); return b.y * 12 + b.m; };
+let LATEST_IDX = null;
+const latestIdx = () => LATEST_IDX != null ? LATEST_IDX : (LATEST_IDX = Math.max(...DATA.filter((x) => x.mo && x.hi != null).map(ymIdx)));
+const isOld = (d) => !!d.mo && latestIdx() - ymIdx(d) > 2;
 const FRESH = "26.12.15";
 const isFresh = (d) => !!(d.ox && d.ox.c === FRESH);
 const isNew = (d) => !!(d.ox && d.ox.m && !/이상/.test(d.ox.m));
