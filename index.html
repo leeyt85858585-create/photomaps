@@ -274,7 +274,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.15 · 159</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.15 · 160</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -567,9 +567,11 @@ function bandChart(d, mr, bs) {
   }
   s += "</svg>";
   const pk = hi.indexOf(top), mTxt = (i) => { const ym = ymOf(i); return (ym.y !== ymOf(11).y ? String(ym.y).slice(-2) + "년 " : "") + ym.m + "월"; };
-  const line = (i) => "<b>" + mTxt(i) + " " + cell(mr[i]) + "</b>" + (pk !== i ? ' · <span style="white-space:nowrap">최고 ' + mTxt(pk) + " " + cell(mr[pk]) + "</span>" : "");
+  // 기준월 금액은 바로 위 "○월 매출" 줄에 있으므로 반복하지 않음: 처음엔 최고월만, 막대를 누르면 그 달 금액을 앞에 붙임
+  const pkTxt = pk !== 11 ? '<span style="white-space:nowrap">최고 ' + mTxt(pk) + " " + cell(mr[pk]) + "</span>" : "기준월이 최고";
+  const line = (i) => (i === null || i === 11 || i === pk ? "" : "<b>" + mTxt(i) + " " + cell(mr[i]) + "</b> · ") + pkTxt;
   setTimeout(() => { document.querySelectorAll(".band").forEach((svg) => { const box = svg.parentElement && svg.parentElement.querySelector(".bline"); svg.querySelectorAll(".bhit").forEach((r) => { r.onclick = () => { const i = +r.dataset.i; if (box) box.innerHTML = line(i); svg.querySelectorAll(".bhit").forEach((q) => q.setAttribute("fill", "transparent")); r.setAttribute("fill", "rgba(127,127,127,.18)"); }; }); }); }, 0);
-  return s + '<div class="bline">' + line(11) + "</div>";
+  return s + '<div class="bline">' + line(null) + "</div>";
 }
 // 매출 추이: 오픈업 12개월 그래프(0~100 상대값, 25.09→26.08). 최근 3개월(6~8월) 평균 vs 직전 3개월(3~5월) 평균
 function trendOf(d) {
