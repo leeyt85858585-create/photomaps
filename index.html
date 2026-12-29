@@ -103,6 +103,7 @@ dl { margin: 0; display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap:
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; }
 dd.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+dd .est { display: block; font-family: var(--font-body); font-size: 11px; color: var(--muted); }
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 8px; }
 .links a { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; text-decoration: none; font-size: 13px; }
 .links a:hover { border-color: var(--accent); }
@@ -274,7 +275,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.29 · 185</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.30 · 186</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -721,10 +722,18 @@ function renderBrandPanel() {
   box.innerHTML = h;
   box.querySelectorAll("tr.br").forEach((tr) => { tr.onclick = () => { const b = tr.dataset.b; F.brand = F.brand === b ? "all" : b; refresh(); fitFiltered(); }; });
 }
-const revStr = (rev) => String(rev).replace(/(\d+)/g, (m) => fmt(+m)).replace(/≤/g, "~").replace("~", " ~ ").trim();
+const revStr = (rev) => String(rev).replace(/,/g, "").replace(/(\d+)/g, (m) => fmt(+m)).replace(/≤/g, "~").replace("~", " ~ ").trim();
 const histOf = (d) => (d.hist || []).filter((h) => h && h.hi != null);
 const moChg = (a, b) => { const r = b / a - 1; return r >= 0.15 ? "↑" : r <= -0.15 ? "↓" : "→"; };
-const revText = (d) => d.hi == null ? "—" : d.rev.replace(/(\d+)/g, (m) => fmt(+m)).replace(/≤/g, "~").replace("~", " ~ ").trim();
+// 오픈업은 2026년 10월 자료부터 추정 방식을 바꿨다. 그 전에 조회해 둔 달은 지금 그래프로 환산한 값을 앞세우고, 이전 추정보다 얼마나 달라졌는지(상한 기준)를 함께 보여 준다.
+const EST_NEW = 26 * 12 + 10;
+const estOf = (d, h) => {
+  const cur = baseYM(d), ym = { y: h.y || cur.y, m: parseInt(h.mo, 10) }, a = cur.y * 12 + cur.m, b = ym.y * 12 + ym.m, k = 11 - (a - b);
+  const old = a >= EST_NEW && b < EST_NEW, mr = d.ox && d.ox.mr;
+  const now = old && /^\d/.test(d.rev) && Array.isArray(mr) && mr.length === 12 && k >= 0 && k < 11 && mr[k] && mr[k][0] ? mr[k] : null;
+  return { ym, old, now, pct: now && /^\d/.test(h.rev) ? Math.round((now[1] / h.hi - 1) * 100) : null };
+};
+const revText = (d) => d.hi == null ? "—" : revStr(d.rev);
 
 let me = null, meMarker = null;
 const hav = (a, b, c, d) => { const R = 6371000, t = Math.PI / 180, x = (c - a) * t, y = (d - b) * t, u = Math.sin(x / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(u)); };
@@ -843,7 +852,7 @@ function renderList() {
     b.querySelector(".nm").textContent = d.n + (d.vis ? "  ✓" : "") + (d.lease || d.bl != null ? "  ■매물" : "");
     b.querySelector(".rd").textContent = AREAL[d.z] + (d.fo ? " · (구)" + d.fo : "") + " · " + (d.r || "현장 추가") + (d.dist != null ? " · " + fmtDist(d.dist) : "");
     const rv = b.querySelector(".rv"); rv.textContent = d.hi == null ? noneLabel(d) : (d.cls === "closed" ? "폐업 · " : "") + (d.mo ? d.mo + " " : "") + revText(d); if (d.hi == null) rv.classList.add("na"); else { const tr = trendOf(d); if (tr && TA[tr.k]) rv.insertAdjacentHTML("beforeend", " " + trendHtml(tr)); }
-    { const hs = histOf(d); if (d.hi != null && hs.length) { const p = hs[hs.length - 1]; rv.insertAdjacentHTML("beforeend", '<small style="display:block;font-weight:400;font-size:11px;color:var(--muted)">' + p.mo + " " + revStr(p.rev) + " " + moChg(p.hi, d.hi) + "</small>"); } }
+    { const hs = histOf(d); if (d.hi != null && hs.length) { const p = hs[hs.length - 1], e = estOf(d, p); rv.insertAdjacentHTML("beforeend", '<small style="display:block;font-weight:400;font-size:11px;color:var(--muted)">' + p.mo + " " + (e.now ? fmt(e.now[0]) + " ~ " + fmt(e.now[1]) : revStr(p.rev)) + " " + moChg(e.now ? e.now[1] : p.hi, d.hi) + "</small>"); } }
     b.onclick = () => select(d.id, true); box.appendChild(b);
   });
   if (!rows.length) box.innerHTML = '<div class="empty" style="padding:12px">조건에 맞는 매장이 없습니다.</div>';
@@ -881,7 +890,7 @@ function renderDetail() {
     }
   } else if (d.custom) { const jm = String(d.j).match(/\((.+)\)\s*$/); if (d.r) row("도로명", d.r); if (jm) row("지번", jm[1]); if (!d.r) row("주소", d.j); }
   else if (d.r) row("도로명", d.r); else row("주소", d.j);
-  if (d.on) { row("오픈업", d.on); { const cur = baseYM(d); row(lblYM(cur, cur) + " 매출", d.hi == null ? "—" : revText(d) + " 만원", "num"); const hs = histOf(d); if (d.hi != null) hs.slice().reverse().forEach((h) => { const df = d.hi - h.hi; const hp = { y: h.y || cur.y, m: parseInt(h.mo, 10) }; row(lblYM(hp, cur) + " 매출", revStr(h.rev) + " 만원 (" + (df > 0 ? "+" : df < 0 ? "-" : "±") + fmt(Math.abs(df)) + "만원 " + moChg(h.hi, d.hi) + ")", "num"); }); } if (d.orr && d.r && d.orr.replace(/\s/g,"") !== d.r.replace(/\s/g,"")) row("⚠ 오픈업 주소 다름", d.orr); }
+  if (d.on) { row("오픈업", d.on); { const cur = baseYM(d); row(lblYM(cur, cur) + " 매출", d.hi == null ? "—" : revText(d) + " 만원", "num"); const hs = histOf(d); if (d.hi != null) hs.slice().reverse().forEach((h) => { const e = estOf(d, h); row(lblYM(e.ym, cur) + " 매출", (e.now ? fmt(e.now[0]) + " ~ " + fmt(e.now[1]) : revStr(h.rev)) + " 만원", "num"); if (e.old) { const sm = document.createElement("small"); sm.className = "est"; sm.title = "오픈업이 2026년 10월 자료부터 추정 방식을 바꿔 같은 달도 금액이 달라졌습니다. %는 구간 상한끼리 비교한 값입니다."; sm.textContent = "이전 추정" + (e.now ? " " + revStr(h.rev).replace(/\s*~\s*/, "~") + (e.pct == null ? "" : " 대비 " + (e.pct > 0 ? "+" : e.pct < 0 ? "-" : "±") + Math.abs(e.pct) + "%") : " 기준"); dl.lastElementChild.appendChild(sm); } }); } if (d.orr && d.r && d.orr.replace(/\s/g,"") !== d.r.replace(/\s/g,"")) row("⚠ 오픈업 주소 다름", d.orr); }
   else row("오픈업", noneFull(d));
   { const tr = trendOf(d), t12 = d.ox && d.ox.tr;
     if (t12 && t12.length === 12) {
