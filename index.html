@@ -275,7 +275,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.30 · 195</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.31 · 196</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -945,7 +945,8 @@ function renderDetail() {
     c.onchange = () => setCls(d, c.checked ? "closed" : ((typeof OC !== "undefined" && OC[k]) || ""));
     const t = document.createElement("span"); t.innerHTML = "폐업 확인 <span style='font-size:12px;color:var(--muted)'>(체크하면 자동 수집·평균에서 제외)</span>";
     w.append(c, t); el.appendChild(w); }
-  [[d.bl, "이 자리"], [d.bn, "같은 건물"]].forEach(([li, w]) => { if (li == null || !LIST[li]) return; const L = LIST[li], bb = document.createElement("button"); bb.type = "button"; bb.className = "lgbtn"; bb.style.cssText = "margin-top:10px;display:block";
+  if (d.bl != null && LIST[d.bl]) { const lb = document.createElement("div"); lb.style.cssText = "margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid #f59e0b;border-radius:8px"; renderListing(LIST[d.bl], lb, d); el.insertBefore(lb, el.querySelector("label.check")); }
+  [[d.bn, "같은 건물"]].forEach(([li, w]) => { if (li == null || !LIST[li]) return; const L = LIST[li], bb = document.createElement("button"); bb.type = "button"; bb.className = "lgbtn"; bb.style.cssText = "margin-top:10px;display:block";
     bb.textContent = w + " 부동산 매물 보기 · 보증금 " + eokman(L.dep) + " / 월세 " + manwon(L.rent); bb.onclick = () => selectListing(li); el.appendChild(bb); });
   { const lw = document.createElement("label"); lw.style.cssText = "display:flex;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:14px";
     const lc = document.createElement("input"); lc.type = "checkbox"; lc.checked = !!d.lease; lc.style.cssText = "width:20px;height:20px";
@@ -1040,9 +1041,9 @@ function buildCmp() {
 }
 function select(id, fromList) {
   if (syOn() && Date.now() - lastPull > 4000) syPull();
-  fsHidden = false; selectedK = null; if (selectedL != null) { selectedL = null; paintListings(); } const prev = selected; selected = id; renderDetail(); renderList(); renderSheet(); try { fsInfo(); } catch (e) {}
+  fsHidden = false; selectedK = null; if (selectedL != null) { selectedL = null; paintListings(); } const prev = selected; if (prev !== id) lForm = null; selected = id; renderDetail(); renderList(); renderSheet(); try { fsInfo(); } catch (e) {}
   if (prev != null) setIcon(prev);
-  setIcon(id);
+  setIcon(id); if ((DATA[prev] || {}).bl != null || DATA[id].bl != null) paintListings();
   if (fromList && window.innerWidth <= 920) { try { document.querySelector(".mapcard").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }
   if (map && fromList) { const d = DATA[id]; map.setZoom(Math.max(map.getZoom(), 17)); map.panTo(new naver.maps.LatLng(d.mla, d.mlo)); }
 }
@@ -1213,7 +1214,10 @@ function paintAreas() {
     o.lab.setIcon({ content: '<div class="zl" style="color:#16212b;text-shadow:0 0 3px #fff,0 0 3px #fff">' + txt.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</div>", anchor: new naver.maps.Point(0, 0) });
   } catch (e) { console.warn("area", z, e); } });
 }
-function applyFilter() { if (!map) return; DATA.forEach((d) => markers[d.id] && markers[d.id].setMap(pass(d) ? map : null)); try { paintAreas(); } catch (e) { console.warn("paintAreas", e); } }
+// 매물이 지금 있는 매장 자리(sk, 같은 건물 sb 제외)면 그 매장. 지도에는 매장 네모 하나로 합쳐 보이고, 매장이 필터로 가려질 때만 매물 마름모를 따로 보인다
+const lHost = (l) => (l && l.sk && !l.sb && DATA.find((d) => skey(d) === l.sk)) || null;
+function lHostSync() { if (!map) return; LIST.forEach((l, i) => { if (!LMK[i] || !l.sk || l.sb) return; const h = lHost(l); try { LMK[i].setMap(h && h.bl === i && markers[h.id] && pass(h) ? null : map); } catch (e) {} }); }
+function applyFilter() { if (!map) return; DATA.forEach((d) => markers[d.id] && markers[d.id].setMap(pass(d) ? map : null)); lHostSync(); try { paintAreas(); } catch (e) { console.warn("paintAreas", e); } }
 function refresh(all) {
   buildArea(); buildBrand(); ["fOu", "fVisit"].forEach(buildSeg); renderBrandPanel();
   $("#cTotal").textContent = DATA.filter(d => d.s !== "ou").length;
@@ -1248,6 +1252,7 @@ function addCustom(a, local) {
   store.added.push(a); save();
   const d = mkCustom(a); DATA.push(d);
   d.ola = d.la; d.olo = d.lo; { const p = store.pos[skey(d)]; if (p) { d.la = p[0]; d.lo = p[1]; } } d.mla = d.la; d.mlo = d.lo; d.vis = !!store.visited[skey(d)]; d.cls = store.cls[skey(d)] || "";
+  LIST.forEach((l, i) => { if (l.sk && l.sk === skey(d)) { if (l.sb) d.bn = i; else d.bl = i; } });
   if (typeof naver !== "undefined" && map) {
     const m = new naver.maps.Marker({ map, position: new naver.maps.LatLng(d.mla, d.mlo), icon: { content: iconHtml(d), anchor: new naver.maps.Point(0, 0) }, zIndex: (isNew(d) || isStale(d)) ? 12 : 10 });
     naver.maps.Event.addListener(m, "click", () => select(d.id, false)); markers[d.id] = m;
@@ -1372,33 +1377,52 @@ async function addListingOk() {
 function flToL(f) { return { fid: f.id, field: 1, lease: /^L/.test(String(f.id)) ? 1 : 0, name: f.name || f.addr, addr: f.addr, road: "", area: f.area, status: "현장 등록" + (f.up ? "" : " · 시트 전송 대기"), rent: f.rent, dep: f.dep, key: f.key, neg: "", py: "", ppr: "", ppk: "", mgmt: "", date: f.date, agent: f.who ? "입력 " + f.who : "", tel: "", note: f.note, la: f.la, lo: f.lo }; }
 // 네이버부동산 스크린샷으로 받은 매물 (지도 코드에 고정, 시트와 별개)
 const LBAKE = [{"bk":1,"name":"용리단길 1층 코너 상가 6.9평","addr":"용산구 한강대로44길 17","road":"서울 용산구 한강대로44길 17","area":"용리단길","status":"네이버부동산 확인 26.11.27","rent":400,"dep":1000,"key":"있음 (금액 미확인)","neg":"","py":"6.89(전용) · 계약 8.67평","ppr":58,"ppk":"","mgmt":"","date":"26.11.27","agent":"예스공인중개사사무소 (산업부동산)","tel":"010-3309-3827","note":"한강로2가 107-10, 에브리커피 있는 건물 1층 코너(주소는 매물 지도 핀 건물 기준) · 1/4층 · 남동향 · 2008.02 준공(19년차) · 즉시 입주 협의 · 월세 부가세 별도 · 주차 불가(건물 총 2대) · 융자 시세 대비 30% 미만 · 평당 월세는 전용 기준(계약 기준 46만) · 같은 조건(1,000/400, 1층, 전용 6평) 매물이 준부동산(11.23)·용산연합공인중개사(11.19, '권리 있는 1층 7평')에도 올라와 같은 호실로 보임 · 매물번호 2664448495 · 거리: 픽스 용산점 37m, 캠백 용리단길·포토그레이 신용산점 49m · 전기·간판·업종 제한 미확인","la":37.53089,"lo":126.970911},{"bk":1,"name":"신사 먹자골목 1층 20평","addr":"강남구 강남대로152길 33","road":"서울 강남구 강남대로152길 33","area":"가로수길","status":"네이버부동산 확인 26.12.07","rent":650,"dep":7000,"key":"있음 (금액 미확인)","neg":"","py":"20(전용률 100%)","ppr":32.5,"ppk":"","mgmt":"50만","date":"26.12.07","agent":"청어람 부동산 (한경부동산 제공)","tel":"010-8126-4576","note":"신사동 515-10, 신사양꼬치·우나기쇼쿠도 있는 건물 1층(주소는 매물 지도 핀 건물 기준) · 1/5층 · 남향 · 1991.01 준공(36년차) · 즉시 입주 · 주차 가능(건물 총 5대) · 중개사 소개 '신사 먹자 메인 1층, 야장 가능' · 권리금은 '최저가로 적극 협의'라고만 적혀 있음 · 26.12.07 최초 게재 · 매물번호 2666528933 · 거리: 포토그레이 가로수길점 19m, 포토랩플러스 라이브러리 신사2호점 40m, 하루필름 가로수길점 58m, 코드by포토시그니처 신사점 77m, 모노맨션 신사점 82m, 포토이즘박스 가로수길2호점 93m · 전기·간판·업종 제한 미확인","la":37.518025,"lo":127.022037},{"bk":1,"sk":"강남구 신사동 512-11|코드by포토시그니처 신사점","lease":1,"name":"신사 먹자골목 1층 17평 (코드 신사점 자리)","addr":"강남구 강남대로152길 23","road":"서울 강남구 강남대로152길 23","area":"가로수길","status":"네이버부동산 확인 26.11.19","rent":550,"dep":10000,"key":"있음 (금액은 전화로만 안내)","neg":"","py":"15.99(전용) · 계약 17.99평","ppr":34.4,"ppk":"","mgmt":"35만","date":"26.11.19","agent":"청록공인중개사사무소 (건물 관리 부동산, 공실클럽 제공)","tel":"","note":"신사동 512-11, 지금 코드by포토시그니처 신사점이 영업 중인 자리(매물 소개 '현재 사진관 운영 중, 이전에는 음식점') · 1/5층 · 남향 · 1989.10 준공(38년차) · 즉시 입주 · 주차 가능(건물 총 7대) · 위반건축물 해당 없음 · 중개사 소개 '신사 먹자 초메인' · 권리금 있음, 금액은 임차인 요청으로 전화로만 안내 · 평당 월세는 전용 기준(계약 기준 30.6만) · 26.11.19 최초 게재 · 매물번호 2662776395 · 현재 매장 오픈업 매출: 26.8월 400~500만, 최고 25.12월 980~1,220만 이후 하락 · 전기·간판·업종 제한 미확인","la":37.517713,"lo":127.021257},{"bk":1,"sk":"강남구 신사동 516-18 1층 102호|하루필름 가로수길점","lease":1,"name":"신사역 먹자 1층 10평 (하루필름 가로수길점 자리)","addr":"강남구 압구정로2길 57","road":"서울 강남구 압구정로2길 57","area":"가로수길","status":"네이버부동산 확인 26.11.16","rent":400,"dep":8000,"key":"있음 (금액은 전화로만 안내)","neg":"","py":"8(전용) · 계약 10평","ppr":50,"ppk":"","mgmt":"30만","date":"26.11.16","agent":"청록공인중개사사무소 (건물 관리 부동산, 공실클럽 제공)","tel":"","note":"신사동 516-18, 지금 하루필름 가로수길점이 영업 중인 자리(매물 정보 '현재 업종 사진관') · 1/5층 · 서향 · 1995.11 준공(32년차) · 즉시 입주 · 주차 불가(건물 총 5대) · 위반건축물 해당 없음 · 업종 무관(중개사 '음식점도 가능') · 중개사 소개 '신사역 메인 먹자 최고 입지' · 권리금 있음, 금액은 전화로만 안내 · 중개사가 '건물 관리 부동산이라 다른 곳에 연락해도 계약 안 됨'이라고 적음 · 평당 월세는 전용 기준(계약 기준 40만) · 26.11.16 최초 게재 · 매물번호 2662003599 · 현재 매장 오픈업 매출: 26.8월 700~1,100만, 최고 25.12월 1,590~2,500만 이후 하락 · 전기·간판 미확인","la":37.518291,"lo":127.021472},{"bk":1,"sk":"강남구 신사동 517-29 1층|포토랩플러스 신사점","lease":1,"name":"세로수길 1층 21평 (포토랩플러스 신사점 자리)","addr":"강남구 도산대로11길 25","road":"서울 강남구 도산대로11길 25","area":"가로수길","status":"네이버부동산 확인 26.11.18","rent":1100,"dep":15000,"key":"있음 (금액은 전화로만 안내)","neg":"","py":"20.99(전용) · 계약 28.43평","ppr":52.4,"ppk":"","mgmt":"30만 (중개사 설명엔 '없음')","date":"26.11.18","agent":"명가부동산 (부동산써브 제공)","tel":"010-8998-7731","note":"신사동 517-29, 지금 포토랩플러스 신사점이 영업 중인 자리(현재 업종 사진관, 추천 업종 셀프사진관) · 1/4층 · 남동향 · 1989.05 준공(38년차) · 층고 3.1m · 엘리베이터 없음 · 화장실 외부 공용 · 시스템에어컨 3대 · 업종 제한 없음 · 즉시 입주 협의 · 주차 가능(매물 정보는 총 5대, 중개사 설명은 1대) · 금액 표기가 서로 다름: 매물 정보는 월세 1,100만·관리비 30만, 중개사 설명은 월세 1,000만(부가세 별도)·관리비 없음 · 평수는 대장상 28.5평, 실측 21평 · 평당 월세는 전용 기준(계약 기준 38.7만) · 26.11.18 최초 게재 · 매물번호 2662540387 · 현재 매장은 오픈업 미등록이라 매출 미확인 · 전기·간판 미확인","la":37.519173,"lo":127.022334},{"bk":1,"sk":"강남구 신사동 516-11 1층 102호|모노맨션 신사점","sb":1,"name":"세로수길 코너 1층 13평 (모노맨션 신사점 같은 건물)","addr":"강남구 강남대로154길 43","road":"서울 강남구 강남대로154길 43","area":"가로수길","status":"네이버부동산 확인 26.12.15","rent":690,"dep":8000,"key":"있음 (금액 미확인, '최저로 적극 협의')","neg":"","py":"13(전용률 100%)","ppr":53.1,"ppk":"","mgmt":"20만","date":"26.12.15","agent":"청어람 부동산","tel":"010-8126-4576","note":"신사동 516-11, 모노맨션 신사점과 같은 건물 1층 코너(사진상 지금 캘빈클라인 매장) · 지도 점은 모노맨션 점과 겹치지 않게 조금 옮겨 찍음 · 1/5층 · 동향 · 1994.12 준공(33년차) · 즉시 입주 · 주차 총 5대 · 업종 제한 없음(음식점 가능) · 중개사 소개 '세로수길 코너, 노출도 최상' · 매물번호 2668268212 · 같은 건물 모노맨션 신사점 오픈업 8월 매출 1,700~2,500만(최근 1년 중 최고) · 전기·간판 미확인","la":37.51863,"lo":127.02245},{"bk":1,"name":"방이먹자 1층 25평 (금곡빌딩)","addr":"송파구 올림픽로30길 6","road":"서울 송파구 올림픽로30길 6","area":"송리단길·방이","status":"네이버부동산 확인 26.12.22","rent":600,"dep":6000,"key":"있음 (금액 미확인)","neg":"","py":"24.98(전용) · 계약 30.02평","ppr":24,"ppk":"","mgmt":"","date":"26.12.22","agent":"잠실명가공인중개사사무소 (부동산포스 제공)","tel":"010-8022-3008","note":"금곡빌딩 1층(주소는 매물 지도 핀 건물 기준) · 1/6층 · 주된 출입구 북동향 · 1994.04 준공(33년차) · 전용률 83% · 화장실 1개 · 즉시 입주 협의 · 월세 부가세 별도 · 주차 가능(총 25대, 건물 공동 관리) · 위반건축물 '해당'으로 표시됨: 위반 내용 확인 필요 · 현재 영업 중인 점포, 권리금 있음(금액 미기재) · 중개사 소개 '먹자골목 전면 넓은 1층', 일반음식점 추천 · 같은 조건(6,000/600, 계약 30평·전용 24평, 1/6층) 매물이 에이젯공인중개사(12.23)·세움공인중개사(12.04)에도 올라와 같은 호실로 보임 · 매물번호 2669597874 · 직선거리: 덥티 방이점 약 45m, 포토이즘박스 방이점·포토그레이 방이동점 약 85m, 모노맨션 방이점 약 230m · 전기·간판·업종 제한 미확인","la":37.515225,"lo":127.10782},{"bk":1,"sk":"송파구 방이동 28-2 엘루이시티오피스텔|덥티 방이점","sb":1,"name":"방이먹자 1층 9.9평 (잠실엘루이시티, 덥티 방이점 같은 건물)","addr":"송파구 올림픽로30길 9","road":"서울 송파구 올림픽로30길 9","area":"송리단길·방이","status":"네이버부동산 확인 26.12.01","rent":360,"dep":5000,"key":"있음 (금액 미확인)","neg":"","py":"9.89(전용) · 계약 16.9평","ppr":36.4,"ppk":"","mgmt":"15만","date":"26.12.01","agent":"동아 상가전문 채부장 (매경부동산 제공)","tel":"010-4861-3803","note":"방이동 28-2 잠실엘루이시티 오피스텔 1층, 덥티 방이점과 같은 건물(호수 미확인, 지도 점은 덥티 점과 겹치지 않게 조금 옮겨 찍음) · 1/16층 · 주된 출입구 남서향 · 2019.11 준공(8년차) · 전용률 59% · 현재 업종 음식점 · 즉시 입주 협의 · 융자금 없음 · 주차 가능(총 163대) · 화장실 외부 · 엘리베이터 있음 · 중개사 표기 '위반 없음' · 26.12.01 최초 게재 · 매물번호 2665176311 · 평당 월세는 전용 기준(계약 기준 21.3만) · 같은 건물 덥티 방이점 오픈업 11월 매출 500~700만(26.8월 오픈) · 부가세·전기·간판·업종 제한 미확인","la":37.51506,"lo":127.10817},{"bk":1,"sk":"서울 송파구 오금로11길 14 (방이동 64-1)|포토핏","name":"방이먹자 입구 1층 10평 (포토핏 자리)","addr":"송파구 오금로11길 14","road":"서울 송파구 오금로11길 14","area":"송리단길·방이","status":"네이버부동산 확인 26.12.22","rent":480,"dep":8000,"key":23000,"neg":"","py":"9.99(전용) · 계약 15.99평","ppr":48,"ppk":2302,"mgmt":"20만","date":"26.12.22","agent":"마음공인중개사사무소 (부동산써브 제공)","tel":"010-4721-1486","note":"포토핏이 있는 자리(26.12.30 확인) · 권리금 2억 3,000만원은 26.12.30 부동산 확인, 부스·시설 포함 여부 미확인 · 방이동 64-1 허브원선라이즈 1층(호수 미확인) · 1/5층 · 주된 출입구 북서향 · 1987.08 준공(40년차) · 전용률 62% · 즉시 입주 협의 · 주차 가능(총 15대, 무료 1대) · 외부 화장실 2개(남녀 분리) · 위반건축물 '해당'으로 표시됨: 위반 내용 확인 필요 · 중개사 소개 '방이먹자 입구 초초 메인 상권' · 26.12.22 최초 게재 · 매물번호 2669669262 · 직선거리: 포토이즘박스 방이점·포토그레이 방이동점 약 50m, 덥티 방이점 약 75m, 모노맨션 방이점 약 115m · 부가세·전기·간판·업종 제한 미확인","la":37.51454,"lo":127.10889},{"bk":1,"sk":"송파구 방이동 34-2 1층 110호|포토그레이 방이동점","sb":1,"name":"방이먹자 1층 11.8평 (포토이즘박스·포토그레이 방이 같은 건물)","addr":"송파구 오금로11길 11-8","road":"서울 송파구 오금로11길 11-8","area":"송리단길·방이","status":"네이버부동산 확인 26.12.11","rent":340,"dep":5500,"key":"있음 (금액 미확인)","neg":"","py":"11.77(전용) · 계약 15.12평","ppr":28.9,"ppk":"","mgmt":"","date":"26.12.11","agent":"동아 상가전문 채부장 (매경부동산 제공)","tel":"010-4861-3803","note":"방이동 34-2, 포토이즘박스 방이점·포토그레이 방이동점과 같은 건물 1층(주소는 매물 지도 핀 건물 기준, 호수 미확인) · 지도 점은 매장 점과 겹치지 않게 조금 옮겨 찍음 · 1/7층 · 주된 출입구 남향 · 2008.10 준공(19년차) · 전용률 78% · 즉시 입주 협의 · 융자금 없음 · 주차 가능(총 26대) · 화장실 외부 · 엘리베이터 있음 · 중개사 표기 '위반 없음', '매출 좋은 소형점포' · 26.12.11 최초 게재 · 매물번호 2667462813 · 평당 월세는 전용 기준(계약 기준 22.5만) · 같은 건물 오픈업 11월 매출: 포토이즘박스 2,100~2,800만, 포토그레이 1,500~1,800만 · 같은 건물에 사진관이 2곳이라 동종 업종 제한 여부 확인 필요 · 부가세·전기·간판 미확인","la":37.51493,"lo":127.10882},{"bk":1,"name":"서촌 자하문로7길 1층 한옥 4평 (덥티 서촌점 옆 건물)","addr":"종로구 자하문로7길 25","road":"서울 종로구 자하문로7길 25","area":"서촌","status":"네이버부동산 확인 26.12.10","rent":220,"dep":5000,"key":"있음 (금액은 전화로만 안내)","neg":"","py":"3.99(전용) · 계약 3.99평","ppr":55.1,"ppk":"","mgmt":"","date":"26.12.10","agent":"태신공인중개사사무소 (한경부동산 제공)","tel":"010-2586-6044","note":"체부동 1층 한옥 소형상가(주소는 매물 지도 핀 건물 기준) · 1/1층 · 주된 출입구 동향 · 준공 2000.01로 표시되나 중개사 설명은 '건축물대장상 사용승인일 미기재' · 전용률 100% · 즉시 입주 협의 · 주차 불가 · 화장실 외부 · 엘리베이터 없음 · 위반건축물 해당 없음 · 렌트프리·임차조건·분할임대 협의 가능 · 경복궁역 도보 5분(중개사 표기) · 권리금은 매물 정보에 '없음'이나 중개사 소개 글의 '있습니다'를 따름 · 26.12.10 최초 게재 · 매물번호 2667134490 · 중개사 대표번호 010-5722-5657 · 관리비·부가세·전기·간판·업종 제한 미확인","la":37.578855,"lo":126.970508},{"bk":1,"name":"서촌 먹자골목 1층 8.4평 (황금모이 자리)","addr":"종로구 자하문로1길 47","road":"서울 종로구 자하문로1길 47","area":"서촌","status":"네이버부동산 확인 26.12.21","rent":230,"dep":5000,"key":"있음 (금액은 전화로만 안내)","neg":"","py":"8.4(전용) · 계약 8.4평","ppr":27.4,"ppk":"","mgmt":"없음","date":"26.12.21","agent":"노리터부동산 임종호 팀장 (알터 제공)","tel":"010-3380-8503","note":"필운동 192, 26.10.30 현장에서 기록한 황금모이 매물과 같은 주소·같은 월세와 보증금(주소는 매물 지도 핀 건물 기준) · 지도 점은 현장 매물 점과 겹치지 않게 조금 옮겨 찍음 · 월세 부가세 별도 · 1/1층 · 전용률 100% · 내부 단독 화장실 1개(남녀 공용) · 엘리베이터 없음 · 주차 불가 · 즉시 입주 협의 · 위반건축물 해당 없음 · 준공일은 공부상 확인 불가로 중개사가 임의 기입(1960.01) · 경복궁역 2번 출구 도보 4분 내외(중개사 표기) · 사진상 음식점으로 사용 중 · 26.12.21 최초 게재 · 매물번호 2669320949 · 직선거리: 포토이즘박스 경복궁 서촌2호점 약 115m · 서촌 가맹점 제한에 사진관이 해당하는지 종로구청 확인 필요 · 전기·간판 미확인","la":37.57678,"lo":126.96978},{"bk":1,"name":"서촌 먹자골목 1층 12.3평 (봉평막국수 자리, 황금모이 옆)","addr":"종로구 자하문로1길 49","road":"서울 종로구 자하문로1길 49","area":"서촌","status":"네이버부동산 확인 26.12.19","rent":350,"dep":5000,"key":"있음 (금액 미확인, '적극협의')","neg":"","py":"12.25(전용) · 계약 12.25평","ppr":28.6,"ppk":"","mgmt":"10만 (실비 별도)","date":"26.12.19","agent":"부동산뱅크 제공 (중개사무소명 미확인)","tel":"010-6742-4080","note":"필운동 1층(주소는 매물 지도 핀 건물 기준, 지도에는 봉평막국수로 표시) · 월세 표기가 서로 다름: 매물 정보는 300만, 중개사 소개 글은 350만(부가세 별도)이라 소개 글을 따름 · 1/1층 · 주된 출입구 동향 · 준공 1939.01로 표시(88년차) · 전용률 100%, 실측 시 차이 있을 수 있음 · 내부 화장실 1개(남녀 공용) · 엘리베이터 없음 · 주차 불가 · 냉난방 개별 · 즉시 입주 협의 · 위반건축물 해당 없음 · 현재 음식점 영업 중 · 중개사 추천 업종은 음식점 위주 · 소유자 확인매물 · 26.12.19 최초 게재 · 매물번호 2669178567 · 직선거리: 포토이즘박스 경복궁 서촌2호점 약 120m · 서촌 가맹점 제한에 사진관이 해당하는지 종로구청 확인 필요 · 전기·간판 미확인","la":37.576829,"lo":126.969669},{"bk":1,"name":"이대역 메인거리 1층 11평 (메가MGC커피 건물)","addr":"서대문구 이화여대길 24","road":"서울 서대문구 이화여대길 24","area":"이대","status":"네이버부동산 확인 26.12.24","rent":330,"dep":4000,"key":"없음 (중개사 소개 글 '무권리')","neg":"","py":"11(전용) · 계약 11평, 실평수 약 10평","ppr":30,"ppk":"","mgmt":"10만","date":"26.12.24","agent":"노른자공인중개사사무소","tel":"02-2135-2425","note":"대현동 1층(주소는 매물 지도 핀 건물 기준) · 1/4층 · 주된 출입구 서향 · 1984.11 준공(43년차) · 전용률 100%, 실평수는 실측 방법에 따라 달라질 수 있음 · 전면 통창 · 화장실 외부 공용(남녀 공용) · 주차 가능(총 3대) · 즉시 입주 협의 · 위반건축물 해당 없음 · 소유자 확인매물 · 이대역 130m, 신촌역(경의중앙선) 390m(중개사 표기) · 매물번호 2669964309 · 직선거리: 포토그레이 이화여대점 약 85m, 포토이즘박스 이대점 약 110m, 더필름 이대점 약 165m · 부가세·전기·간판·업종 제한 미확인","la":37.557892,"lo":126.946005},{"bk":1,"name":"이대 메인거리 1층 6평 공실 (이대퀸즈부동산 건물)","addr":"서대문구 이화여대길 29","road":"서울 서대문구 이화여대길 29","area":"이대","status":"네이버부동산 확인 26.12.18","rent":220,"dep":4000,"key":"없음 (중개사 소개 글도 '없음')","neg":"","py":"6.04(전용) · 계약 6.04평","ppr":36.4,"ppk":"","mgmt":"","date":"26.12.18","agent":"21세기공인중개사사무소 (부동산써브 제공)","tel":"02-312-2889","note":"대현동 1층(주소는 매물 지도 핀 건물 기준) · 월세 부가세 별도, 협의 가능 · 현재 공실, 인테리어 완전 철거 상태 · 1/3층 · 주된 출입구 동향 · 1983.09 준공(44년차) · 전용률 100%, 실사용 6평 정도 · 화장실 1개 · 주차 불가 · 즉시 입주 · 위반건축물 해당 없음 · 추천 업종 판매점·일반음식·휴게음식 · 같은 건물 지하 26평 5,000/220(협의)도 있음 · 다른 연락처 010-5285-1831, 010-3813-7766 · 26.12.18 최초 게재 · 매물번호 2668941119 · 직선거리: 포토그레이 이화여대점 약 50m, 포토이즘박스 이대점 약 65m, 더필름 이대점 약 110m · 관리비·전기·간판·업종 제한 미확인","la":37.558315,"lo":126.945611},{"bk":1,"name":"이대 메인거리 1층 5.4평 (드라이빙존운전면허 건물)","addr":"서대문구 이화여대5길 2 옆 건물 (번지 미확인)","road":"","area":"이대","status":"네이버부동산 확인 26.12.18","rent":200,"dep":5000,"key":"없음 (중개사 소개 글 '무권리상가')","neg":"","py":"5.44(전용) · 계약 5.44평","ppr":36.8,"ppk":"","mgmt":"10만","date":"26.12.18","agent":"알터 제공 (중개사무소명 미확인)","tel":"","note":"대현동 1층, 이화여대길과 이화여대5길 모퉁이(매물 지도 핀 기준, 화면에 건물 번호가 가려져 번지 미확인) · 1/5층 · 주된 출입구 동향 · 1969.08 준공(58년차) · 전용률 100% · 화장실 1개 · 주차 불가 · 즉시 입주 · 소유자 확인매물 · 중개사 소개 '이대정문에서 전철역 사이 최요지' · 26.12.18 최초 게재 · 매물번호 2668851177 · 직선거리: 포토그레이 이화여대점 약 35m, 포토이즘박스 이대점 약 50m, 더필름 이대점 약 95m · 위반건축물 여부·부가세·전기·간판·업종 제한 미확인","la":37.558458,"lo":126.945619},{"bk":1,"name":"이대 메인거리 1층 11평 공실 (컴포즈커피 건물)","addr":"서대문구 이화여대길, 이화여대7길 모퉁이 컴포즈커피 건물 (번지 미확인)","road":"","area":"이대","status":"네이버부동산 확인 26.12.18","rent":270,"dep":4000,"key":"없음 (중개사 소개 글도 '권리금 無')","neg":"","py":"10.99(전용) · 계약 10.99평","ppr":24.6,"ppk":"","mgmt":"10만","date":"26.12.18","agent":"필요해 부동산 (부동산써브 제공)","tel":"010-8033-2925","note":"대현동 1층(매물 지도 핀 기준, 화면에 건물 번호가 없어 번지 미확인) · 현재 공실, 화이트톤 복원·리모델링 완료 · 레일 조명과 전기 공사 완료(중개사 표기) · 높은 층고, 전면 통유리, 어닝 설치 완료, 측면 창문 · 해당 1층(총층은 매물 정보 4층, 소개 글 3층으로 다름) · 1982.12 준공(44년차) · 전용률 100% · 화장실 건물 내 · 주차 불가 · 즉시 입주 협의 · 렌트프리 협의 가능 · 위반건축물 해당 없음 · 소유자 확인매물 · 중개사 추천 업종 옷가게·디저트·소품샵·뷰티샵 · 26.12.18 최초 게재 · 매물번호 2668914271 · 직선거리: 포토그레이 이화여대점 약 35m, 포토이즘박스 이대점 약 35m, 더필름 이대점 약 70m · 부가세·전기 용량·간판·업종 제한 미확인","la":37.558675,"lo":126.945548},{"bk":1,"name":"이대 메인거리 1층 코너 9평 공실 (컴포즈커피 바로 옆)","addr":"서대문구 이화여대길, 이화여대7길 모퉁이 컴포즈커피 건물 코너 9평 (번지 미확인)","road":"","area":"이대","status":"네이버부동산 확인 26.12.18","rent":250,"dep":4000,"key":"없음 (중개사 소개 글도 '권리금 無')","neg":"","py":"8.99(전용) · 계약 8.99평","ppr":27.8,"ppk":"","mgmt":"10만","date":"26.12.18","agent":"필요해 부동산 (부동산써브 제공)","tel":"010-8033-2925","note":"같은 건물 1층 11평 공실(월세 270만)의 바로 옆 매장으로 별개 매물 · 대현동 1층(번지 미확인, 지도 점은 옆 매물과 겹치지 않게 같은 건물 안에서 나눠 찍음) · 현재 공실, 화이트톤 복원·리모델링 완료 · 2면 코너 통유리, 높은 층고, 어닝 · 전기 공사와 가벽 설치 완료, 직선형 구조(중개사 표기) · 중개사 추천 업종에 '셀프 사진관' 포함 · 1/4층 · 주된 출입구 동향 · 1982.12 준공(44년차) · 전용률 100% · 화장실 건물 내 · 주차 불가 · 즉시 입주 협의 · 렌트프리 등 조건 협의 가능 · 위반건축물 해당 없음 · 소유자 확인매물 · 26.12.18 최초 게재 · 매물번호 2668924458 · 직선거리: 포토그레이 이화여대점 약 30m, 포토이즘박스 이대점 약 30m, 더필름 이대점 약 70m · 부가세·전기 용량·간판 미확인","la":37.558694,"lo":126.945599}];
+// 직접 수정: 지도에 고정된 매물(LBAKE)과 매물DB 매물은 원본을 두고, 고친 값만 시트 '기록' 탭의 "매물|B…" 줄에 저장해 덮어 보인다.
+// LBAKE의 금액을 나중에 코드에서 다시 고치면 그 매물에 "ut"(고친 시각 ms)를 넣는다 → 그보다 먼저 한 직접 수정은 무시
+const isOv = (id) => /^B/.test(String(id));
+const ovId = (l) => "B" + leaseId(l.bk ? "B:" + l.addr : "S:" + l.addr + "|" + l.name).slice(1);
+function ovApply(l, ov) {
+  l.oid = ovId(l); const f = ov.get(l.oid); if (!f || (Number(f.t) || 0) < (l.ut || 0)) return l;
+  const g = (a, b) => (a === "" || a == null ? b : a), c = Object.assign({}, l, { o0: l, ov: f, rent: g(f.rent, l.rent), dep: g(f.dep, l.dep), key: g(f.key, l.key), mgmt: g(f.mgmt, l.mgmt) }), py = parseFloat(l.py);
+  if (c.rent !== l.rent) c.ppr = py > 0 && isFinite(+c.rent) ? Math.round(+c.rent / py * 10) / 10 : "";
+  if (c.key !== l.key) c.ppk = py > 0 && c.key !== "" && isFinite(+c.key) ? Math.round(+c.key / py) : "";
+  return c;
+}
+function ovDiff(l) {  // 직접 수정한 매물의 처음 값
+  const o = l.o0, t = []; if (!o) return "";
+  if (l.rent !== o.rent) t.push("월세 " + manwon(o.rent)); if (l.dep !== o.dep) t.push("보증금 " + manwon(o.dep)); if (l.key !== o.key) t.push("권리금 " + eokman(o.key)); if (l.mgmt !== o.mgmt) t.push("관리비 " + (o.mgmt || "미확인"));
+  return t.join(", ");
+}
+const lTyping = () => { const a = document.activeElement; return lForm != null && !!a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && $("#detail").contains(a); };  // 매물 수정 칸에 쓰는 중이면 동기화가 화면을 다시 그리지 않게
 let LBASE = [], FLSHEET = [];
 function lMerge() {
   const by = new Map(FLSHEET.map((f) => [f.id, f]));
   store.fl.forEach((f) => { const sh = by.get(f.id); if (!sh || !f.up || (Number(f.t) || 0) >= (Number(sh.t) || 0)) by.set(f.id, f); });
-  const fl = [...by.values()].filter((f) => !f.del && !leaseOver(f)).map(flToL);
-  LMK.forEach((m) => { try { m && m.setMap(null); } catch (e) {} }); LMK = []; LBAKE.forEach((l) => { const p = LPOS[l.addr]; if (p) { l.la = p[0]; l.lo = p[1]; } }); LIST = [...LBAKE, ...LBASE, ...fl];
+  const ov = new Map([...by.values()].filter((f) => isOv(f.id) && !f.del).map((f) => [f.id, f]));
+  const fl = [...by.values()].filter((f) => !f.del && !leaseOver(f) && !isOv(f.id)).map(flToL);
+  LMK.forEach((m) => { try { m && m.setMap(null); } catch (e) {} }); LMK = []; LBAKE.forEach((l) => { const p = LPOS[l.addr]; if (p) { l.la = p[0]; l.lo = p[1]; } }); LIST = [...[...LBAKE, ...LBASE].map((l) => ovApply(l, ov)), ...fl];
   if (map && typeof naver !== "undefined") LIST.forEach((l, i) => { if (!l.la || l.lease) return;  // 매장 매물(이 매장 매물 나옴)은 매장 네모 마커로만 표시
     const m = new naver.maps.Marker({ map, position: new naver.maps.LatLng(l.la, l.lo), zIndex: 20, icon: { content: '<div class="lmk' + (l.field ? " fld" : "") + '"><div class="d"></div></div>', anchor: new naver.maps.Point(0, 0) } }); naver.maps.Event.addListener(m, "click", () => selectListing(i)); LMK[i] = m; });
   { const ids = new Set(fl.map((f) => f.fid)), bk = {}, bn = {}; LIST.forEach((l, i) => { if (l.sk) (l.sb ? bn : bk)[l.sk] = i; }); let chg = false; DATA.forEach((d) => { const v = ids.has(leaseId(skey(d))); if (v !== !!d.lease) { d.lease = v; chg = true; } const b = bk[skey(d)] ?? null; if (b !== (d.bl ?? null)) { d.bl = b; chg = true; } const n = bn[skey(d)] ?? null; if (n !== (d.bn ?? null)) { d.bn = n; chg = true; } }); if (chg) { try { refresh(true); } catch (e) {} } }
-  paintListings(); if (selectedL != null) renderDetail();
+  lHostSync(); paintListings(); if (!lTyping() && (selectedL != null || (selected != null && DATA[selected].bl != null))) renderDetail();
 }
 // 시트 저장: 기존 '기록' 탭에 한 줄로 저장(스크립트 수정 불필요). key = "매물|id|위도,경도", 오픈업 상태 칸 = 금액, 메모 = 기타 사항
 // 위도·경도 칸은 비워 둠 → 예전 버전 지도에서는 매장으로 잘못 뜨지 않음
 const FLK = "매물|";
 const flKey = (f) => FLK + f.id + "|" + (+f.la).toFixed(6) + "," + (+f.lo).toFixed(6);
-const flMoney = (f) => "월세 " + (f.rent === "" ? "-" : f.rent) + " / 보증금 " + (f.dep === "" ? "-" : f.dep) + " / 권리금 " + (f.key === "" ? "-" : f.key);
+const flMoney = (f) => "월세 " + (f.rent === "" ? "-" : f.rent) + " / 보증금 " + (f.dep === "" ? "-" : f.dep) + " / 권리금 " + (f.key === "" ? "-" : f.key) + (isOv(f.id) ? " / 관리비 " + (f.mgmt === "" || f.mgmt == null ? "-" : f.mgmt) : "");
 function flFromRow(w) {
-  const k = String(w.key), p = k.slice(FLK.length).split("|"), ll = (p[1] || "").split(","), m = String(w.cls || "").match(/월세 (.*?) \/ 보증금 (.*?) \/ 권리금 (.*)$/) || [];
+  const k = String(w.key), p = k.slice(FLK.length).split("|"), ll = (p[1] || "").split(","), m = String(w.cls || "").match(/월세 (.*?) \/ 보증금 (.*?) \/ 권리금 (.*?)(?: \/ 관리비 (.*))?$/) || [];
   const v = (x) => (x == null || x === "-" ? "" : (isFinite(+x) && x !== "" ? +x : x));
   const n = (Array.isArray(w.notes) ? w.notes : []).filter((x) => !x.del).map((x) => x.t).join("\n");
-  return { id: p[0], name: String(w.name || "") === String(w.addr || "") ? "" : String(w.name || ""), addr: String(w.addr || ""), area: String(w.area || ""), rent: v(m[1]), dep: v(m[2]), key: v(m[3]), note: n, la: +ll[0] || 0, lo: +ll[1] || 0,
-    t: Number(w.ts) || 0, date: w.ts ? new Date(+w.ts).toISOString().slice(0, 10) : "", who: (Array.isArray(w.notes) && w.notes[0] && w.notes[0].w) || "", up: 1 };
+  return { id: p[0], name: String(w.name || "") === String(w.addr || "") ? "" : String(w.name || ""), addr: String(w.addr || ""), area: String(w.area || ""), rent: v(m[1]), dep: v(m[2]), key: v(m[3]), mgmt: m[4] == null || m[4] === "-" ? "" : m[4], note: n, la: +ll[0] || 0, lo: +ll[1] || 0,
+    t: Number(w.ts) || 0, date: w.ts ? new Date(+w.ts).toISOString().slice(0, 10) : "", who: (Array.isArray(w.notes) && w.notes[0] && w.notes[0].w) || w.who || "", up: 1 };
 }
 // 매물 수정: 내 기기에 사본을 두고(상대가 올린 매물이면 사본 생성) 수정 → 같은 key로 덮어씀. 위치가 바뀌면 옛 key 줄은 삭제 표시
 function flGet(id) {
-  let f = store.fl.find((x) => x.id === id); if (f) return f;
-  const sh = FLSHEET.find((x) => x.id === id); if (!sh) return null;
+  let f = store.fl.find((x) => x.id === id); const sh = FLSHEET.find((x) => x.id === id);
+  if (f) { if (f.up && sh && (Number(sh.t) || 0) > (Number(f.t) || 0)) Object.assign(f, sh); return f; }  // 상대가 나중에 고친 내용이 있으면 그것부터
+  if (!sh) return null;
   f = Object.assign({}, sh); store.fl.push(f); return f;
 }
 function flSave(f, ch) {
@@ -1421,6 +1445,30 @@ function lEditForm(l, el, inline) {
   const u = document.createElement("div"); u.style.cssText = "font-size:11px;color:var(--muted);margin-top:-2px"; u.textContent = "월세 · 보증금은 만원, 권리금은 억 단위";
   box.append(...(inline ? [] : [iN]), row, u, iE, bt); el.appendChild(box);
 }
+function ovEditForm(l, el) {
+  const box = document.createElement("div"); box.style.cssText = "display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)";
+  const css = "font-size:16px;padding:6px 8px;min-width:0;width:100%;box-sizing:border-box";
+  const fld = (lab, v, ph) => { const w = document.createElement("label"); w.style.cssText = "display:grid;gap:3px;font-size:12px;color:var(--muted)"; w.textContent = lab; const i = document.createElement("input"); i.type = "text"; i.value = v == null ? "" : v; i.placeholder = ph || ""; i.style.cssText = css; w.appendChild(i); return [w, i]; };
+  const kn = l.key !== "" && l.key != null && isFinite(+l.key), mn = String(l.mgmt || "").replace(/^(\d+(?:\.\d+)?)만$/, "$1");
+  const [wR, iR] = fld("월세 (만원)", withComma(l.rent)), [wD, iD] = fld("보증금 (만원)", withComma(l.dep)), [wK, iK] = fld("권리금 (억)", kn ? toEok(l.key) : "", "예: 1.5"), [wM, iM] = fld("관리비 (만원)", mn, "예: 15");
+  [iR, iD, iK].forEach(commaLive); [iR, iD, iK].forEach((i) => { i.inputMode = "decimal"; });
+  const gr = document.createElement("div"); gr.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"; gr.append(wR, wD, wK, wM);
+  const hint = document.createElement("div"); hint.style.cssText = "font-size:12px;color:var(--muted)"; hint.textContent = (kn ? "" : "권리금을 비워 두면 지금의 '" + eokman(l.key) + "' 그대로 둡니다. ") + "처음 값과 특이사항은 지워지지 않습니다.";
+  const wE = document.createElement("label"); wE.style.cssText = "display:grid;gap:3px;font-size:12px;color:var(--muted)"; wE.textContent = "추가 메모"; const iE = document.createElement("textarea"); iE.rows = 3; iE.placeholder = "부동산 통화 내용 등"; iE.value = (l.ov && l.ov.note) || ""; iE.style.cssText = css + ";resize:vertical;font-family:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px"; wE.appendChild(iE);
+  const mk = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "lgbtn"; b.textContent = t; b.onclick = fn; return b; };
+  const bt = document.createElement("div"); bt.style.cssText = "display:flex;gap:8px;flex-wrap:wrap";
+  const end = () => { lForm = null; try { document.activeElement.blur(); } catch (e) {} };
+  bt.append(mk("저장", () => {
+    const o = l.o0 || l, or = (v, b) => (v === "" ? b : v), m = iM.value.trim();
+    const ch = { rent: or(parseMoney(iR.value), o.rent), dep: or(parseMoney(iD.value), o.dep), key: or(parseMoney(iK.value, "eok"), kn ? o.key : l.key), mgmt: m === "" ? o.mgmt : /^\d+(\.\d+)?$/.test(m) ? m + "만" : m, note: iE.value.trim() };
+    end();
+    if (!l.ov && ch.rent === l.rent && ch.dep === l.dep && ch.key === l.key && ch.mgmt === l.mgmt && !ch.note) { renderDetail(); return; }
+    let f = flGet(l.oid); if (!f) { f = { id: l.oid, name: l.name, addr: l.addr, area: l.area || "", la: l.la || 37.5, lo: l.lo || 127, up: 0 }; store.fl.push(f); }
+    flSave(f, Object.assign(ch, { del: 0, date: vtNow().slice(0, 10), who: (sy && sy.who) || "" })); renderDetail();
+  }), mk("취소", () => { end(); renderDetail(); }));
+  if (l.ov) { const b = mk("처음 내용으로", () => { if (b.dataset.s !== "1") { b.dataset.s = "1"; b.textContent = "정말 되돌리기"; b.style.color = "#b42318"; return; } const f = flGet(l.oid); end(); if (f) flSave(f, { del: 1 }); renderDetail(); }); bt.append(b); }
+  box.append(gr, hint, wE, bt); el.appendChild(box);
+}
 let flBusy = false;
 async function flFlush() {
   if (flBusy || !syOn()) return; flBusy = true; let ch = 0;
@@ -1431,7 +1479,7 @@ async function flFlush() {
         if (f.del) { await syPost({ action: "set", key: flKey(f), name: f.name || f.addr, addr: f.addr, area: f.area, del: 1, ts }); for (const ok of (f.oldKeys || [])) await syPost({ action: "set", key: ok, name: f.name || f.addr, addr: f.addr, area: f.area, del: 1, ts }); store.fl = store.fl.filter((x) => x !== f); FLSHEET = FLSHEET.filter((x) => x.id !== f.id); ch++; continue; }
         for (const ok of (f.oldKeys || [])) await syPost({ action: "set", key: ok, name: f.name || f.addr, addr: f.addr, area: f.area, del: 1, ts });
         f.oldKeys = [];
-        await syPost({ action: "set", key: flKey(f), name: f.name || f.addr, addr: f.addr, area: f.area, visited: 0, cls: flMoney(f), notes: f.note ? [{ id: f.id + "n", w: sy.who || "", t: f.note, c: ts, ts, del: 0 }] : [], booth: "", lat: "", lng: "", ts, dev: isPhone() ? "폰" : "PC" }); f.up = 1; ch++; }
+        await syPost({ action: "set", key: flKey(f), name: f.name || f.addr, addr: f.addr, area: f.area, visited: 0, cls: flMoney(f), notes: f.note ? [{ id: f.id + "n", w: sy.who || "", t: f.note, c: ts, ts, del: 0 }] : [], booth: "", lat: "", lng: "", ts, dev: isPhone() ? "폰" : "PC" }); if ((Number(f.t) || 0) === ts) { f.up = 1; f.ut = Date.now(); } ch++; }
       catch (e) { save(); sySt("매물 시트 저장 실패 (이 기기에는 저장됨, 다음 동기화 때 재시도)"); break; }
     }
   } finally { flBusy = false; if (ch) { save(); lMerge(); } }
@@ -1533,7 +1581,7 @@ function paintListings() {
   const p = $("#lpanel"), box = $("#lrows"); if (!p) return;
   p.hidden = !LIST.length; $("#lcount").textContent = LIST.length ? LIST.length + "건" : ""; box.innerHTML = "";
   LIST.forEach((l, i) => {
-    const b = document.createElement("button"); b.type = "button"; b.className = "lrow"; if (selectedL === i) b.setAttribute("aria-current", "true");
+    const b = document.createElement("button"); b.type = "button"; b.className = "lrow"; if (selectedL === i || (selected != null && DATA[selected] && DATA[selected].bl === i)) b.setAttribute("aria-current", "true");
     b.innerHTML = '<span class="bd">매물</span><span><div class="nm"></div><div class="sub"></div></span><span class="sub" style="text-align:right"></span>';
     b.querySelector(".nm").textContent = l.name + (l.area ? " · " + l.area : "");
     b.querySelector(".sub").textContent = l.addr;
@@ -1543,6 +1591,7 @@ function paintListings() {
   LMK.forEach((m, i) => { if (!m) return; try { m.setIcon({ content: '<div class="lmk' + (LIST[i] && LIST[i].field ? " fld" : "") + (selectedL === i ? " sel" : "") + '"><div class="d"></div></div>', anchor: new naver.maps.Point(0, 0) }); } catch (e) {} });
 }
 function selectListing(i) {
+  { const h = lHost(LIST[i]); if (h && h.bl === i && pass(h)) { select(h.id, true); return; } }
   const prev = selected; selected = null; selectedK = null; if (selectedL !== i) { lForm = null; lEdit = false; } selectedL = i; fsHidden = false;
   if (prev != null) setIcon(prev);
   renderDetail(); renderList(); paintListings(); try { fsInfo(); } catch (e) {}
@@ -1551,16 +1600,21 @@ function selectListing(i) {
 }
 // 매물 사진 키: 현장 등록 매물은 고유 id(수정·이동해도 유지), 매물DB 매물은 주소
 const lPhotoKey = (l) => l.field ? "매물|" + l.fid : "매물|DB:" + l.addr;
-function renderListing(l, el) {
+function renderListing(l, el, host) {  // host: 이 자리 매장 상세 안에 넣을 때 그 매장(지도 링크·매장 보기 단추는 빼고, 매물 사진은 있을 때만)
   el.innerHTML = '<h2></h2><div class="badges"></div><dl></dl><div class="links"></div><div class="shp" style="margin-top:10px"></div>';
-  el.querySelector("h2").textContent = l.name;
-  { const pk = lPhotoKey(l); renderPhotos({ n: "매물 " + l.name }, el.querySelector(".shp"), { k: pk, cur: () => selectedL != null && LIST[selectedL] && lPhotoKey(LIST[selectedL]) === pk }); }
+  el.querySelector("h2").textContent = l.name; if (host) el.querySelector("h2").style.fontSize = "16px";
+  if (host) { const pk = lPhotoKey(l), pb = el.querySelector(".shp"), cur = () => selected === host.id && host.bl != null && LIST[host.bl] && lPhotoKey(LIST[host.bl]) === pk; photosOf(pk).then((ps) => { if (ps.length && cur()) renderPhotos({ n: "매물 " + l.name }, pb, { k: pk, cur }); }).catch(() => {}); }
+  else { const pk = lPhotoKey(l); renderPhotos({ n: "매물 " + l.name }, el.querySelector(".shp"), { k: pk, cur: () => selectedL != null && LIST[selectedL] && lPhotoKey(LIST[selectedL]) === pk }); }
   const bd = el.querySelector(".badges"); [["부동산 매물", "warn"], [l.status || "", ""], [l.area || "", ""]].forEach(([t, c]) => { if (!t) return; const s = document.createElement("span"); s.className = "badge " + c; s.textContent = t; bd.appendChild(s); });
   const dl = el.querySelector("dl"), row = (a, b, c) => { if (b === "" || b == null) b = "미확인"; const t = document.createElement("dt"); t.textContent = a; const v = document.createElement("dd"); v.textContent = b; if (c) v.className = c; dl.append(t, v); };
   if (l.field) { row("주소", l.addr); row("월세 / 보증금", manwon(l.rent) + " / " + manwon(l.dep), "num"); row("권리금", eokman(l.key), "num"); row("등록일", l.date + (l.agent ? " · " + l.agent : "")); row("기타 사항", l.note); }
   else { row("주소", l.addr); row("월세 / 보증금", manwon(l.rent) + " / " + manwon(l.dep), "num"); row("권리금", eokman(l.key), "num"); row("협의예상금", l.neg); row("평수", l.py ? l.py.replace(/^(\d+(?:\.\d+)?)/, "$1평") : "");
   row("평당 월세", l.ppr === "" ? "" : manwon(l.ppr), "num"); row("평당 권리금", l.ppk === "" ? "" : manwon(l.ppk), "num"); row("관리비", l.mgmt);
-  row("확인일", l.date); row("확인 부동산", l.agent + (l.tel ? " · " + l.tel : "")); row("특이사항", l.note); }
+  row("확인일", l.date); row("확인 부동산", l.agent + (l.tel ? " · " + l.tel : ""));
+  if (l.ov) { const f = l.ov, df = ovDiff(l); if (f.note) row("추가 메모", f.note); row("직접 수정", String(f.date || "").slice(2).replace(/-/g, ".") + (f.who ? " · " + f.who : "") + (f.up ? "" : syOn() ? " · 시트 전송 대기" : " · 이 기기에만 저장") + (df ? " (처음 " + df + ")" : "")); }
+  row("특이사항", l.note); }
+  const oEd = () => { const b = document.createElement("button"); b.type = "button"; b.className = "lgbtn"; b.textContent = "내용 수정"; b.onclick = () => { lForm = l.oid; renderDetail(); }; return b; };
+  if (host) { if (lForm === l.oid) ovEditForm(l, el); else { const w = document.createElement("div"); w.style.marginTop = "8px"; w.appendChild(oEd()); el.insertBefore(w, el.querySelector(".links")); } return; }
   const ln = el.querySelector(".links");
   [["카카오맵에서 열기", "https://map.kakao.com/link/search/" + encodeURIComponent(l.addr)], ["네이버지도에서 검색", "https://map.naver.com/p/search/" + encodeURIComponent("서울 " + l.addr)]].forEach(([t, h]) => { const a = document.createElement("a"); a.href = h; a.target = "_blank"; a.rel = "noopener"; a.textContent = t; ln.appendChild(a); });
   { const bx = document.createElement("div"); bx.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center";
@@ -1579,9 +1633,10 @@ function renderListing(l, el) {
         bx.append(mkb("내용 수정", () => { lForm = l.fid; renderDetail(); }), mkb("위치 수정", () => { lEdit = true; l.old = [l.la, l.lo]; try { if (mk) mk.setDraggable(true); } catch (e) {} renderDetail(); }), dbtn); }
     } else if (l.sk) { const sd = DATA.find((x) => skey(x) === l.sk); if (sd) bx.append(mkb((l.sb ? "같은 건물 매장 보기 (" : "이 자리 매장 보기 (") + sd.n + ")", () => select(sd.id, true))); } else if (!lEdit) bx.append(mkb("위치 수정", () => { lEdit = true; l.old = [l.la, l.lo]; try { if (mk) mk.setDraggable(true); } catch (e) {} renderDetail(); }));
     else { const t = document.createElement("span"); t.style.cssText = "font-size:12px;color:var(--muted)"; t.textContent = "지도의 주황 마름모를 끌어 옮기세요";
-      bx.append(t, mkb("위치 저장", async () => { try { const p = mk.getPosition(); l.la = p.lat(); l.lo = p.lng(); mk.setDraggable(false); lEdit = false; LPOS[l.addr] = [l.la, l.lo]; renderDetail(); await syPost({ action: "listpos", addr: l.addr, lat: l.la, lng: l.lo }); } catch (e) { sySt("위치 저장 실패 (이 기기에는 저장됨)"); } }),
+      bx.append(t, mkb("위치 저장", async () => { try { const p = mk.getPosition(); l.la = p.lat(); l.lo = p.lng(); mk.setDraggable(false); lEdit = false; LPOS[l.addr] = [l.la, l.lo]; if (l.o0) { l.o0.la = l.la; l.o0.lo = l.lo; } renderDetail(); await syPost({ action: "listpos", addr: l.addr, lat: l.la, lng: l.lo }); } catch (e) { sySt("위치 저장 실패 (이 기기에는 저장됨)"); } }),
         mkb("취소", () => { try { if (mk && l.old) { mk.setPosition(new naver.maps.LatLng(l.old[0], l.old[1])); mk.setDraggable(false); } } catch (e) {} lEdit = false; renderDetail(); })); }
-    el.appendChild(bx); if (l.field && lForm === l.fid) lEditForm(l, el); }
+    if (!l.field && !lEdit && lForm !== l.oid) bx.prepend(oEd());
+    el.appendChild(bx); if (l.field && lForm === l.fid) lEditForm(l, el); if (!l.field && lForm === l.oid) ovEditForm(l, el); }
   if (l.approx) { const m = document.createElement("div"); m.style.cssText = "font-size:12px;color:var(--muted);margin-top:6px"; m.textContent = "※ 정확한 주소 변환이 안 돼 근처 매장 위치로 대략 표시했습니다."; el.appendChild(m); }
   if (!l.la) { const m = document.createElement("div"); m.className = "msg"; m.style.cssText = "font-size:12px;color:#b42318;margin-top:6px"; m.textContent = "지도 위치를 찾지 못해 표시하지 못했습니다 (주소 변환 실패)."; el.appendChild(m); }
 }
@@ -1847,8 +1902,9 @@ let lastPull = 0, rmNeedReload = false;
 async function syPull() {
   if (!syOn()) return; lastPull = Date.now();
   try {
-    const j = await syPost({ action: "list" }); let ch = 0;
-    { const nf = j.rows.filter((w) => String(w.key).startsWith(FLK) && !w.del).map(flFromRow).filter((f) => f.id && f.la); if (JSON.stringify(nf) !== JSON.stringify(FLSHEET)) { FLSHEET = nf; lMerge(); } }
+    const t0 = Date.now(), j = await syPost({ action: "list" }); let ch = 0;
+    { const nf = j.rows.filter((w) => String(w.key).startsWith(FLK) && !w.del).map(flFromRow).filter((f) => f.id && f.la); const n0 = store.fl.length; store.fl = store.fl.filter((f) => !(isOv(f.id) && f.up && (f.ut || 0) < t0 && !nf.some((x) => x.id === f.id))); if (store.fl.length !== n0) save();
+      if (store.fl.length !== n0 || JSON.stringify(nf) !== JSON.stringify(FLSHEET)) { FLSHEET = nf; lMerge(); } }
     try { leaseMerge(); } catch (e) {}
     try { lkFromRows(j.rows); } catch (e) {}
     j.rows.forEach((w) => {
@@ -1873,7 +1929,7 @@ async function syPull() {
     applyOC();
     if (rmNeedReload) { save(); location.reload(); return; }
     loadListings();
-    if (ch) { save(); refresh(true); const a = document.activeElement; if (!(a && a.tagName === "TEXTAREA")) renderDetail(); }
+    if (ch) { save(); refresh(true); const a = document.activeElement; if (!(a && a.tagName === "TEXTAREA") && !lTyping()) renderDetail(); }
     return ch;
   } catch (e) { sySt("시트 불러오기 실패 (주소·비밀키·인터넷 확인)"); }
 }
