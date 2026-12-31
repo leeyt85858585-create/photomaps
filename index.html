@@ -275,7 +275,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.31 · 196</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v26.12.31 · 197</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -970,6 +970,7 @@ function startAdjust(d, o) {
   if (!adjBound) { adjBound = true; naver.maps.Event.addListener(map, "click", (e) => { if (adjMk) { adjMk.setPosition(e.coord); adjCur = [e.coord.lat(), e.coord.lng()]; } }); }
   naver.maps.Event.addListener(adjMk, "dragend", () => { const q = adjMk.getPosition(); adjCur = [q.lat(), q.lng()]; });
   try { map.setZoom(Math.max(map.getZoom(), 19)); map.panTo(new naver.maps.LatLng(d.la, d.lo)); } catch (e) {}
+  if (window.innerWidth <= 920 && !fsOn()) { try { document.querySelector(".mapcard").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }
   const bar = document.createElement("div"); adjBar = bar;
   bar.style.cssText = "position:fixed;left:12px;right:12px;bottom:14px;z-index:9999;background:var(--surface,#fff);color:var(--ink,#16212b);border:1px solid var(--line,#ccc);border-radius:12px;padding:10px 12px;box-shadow:0 4px 16px rgba(0,0,0,.25);display:grid;gap:8px;font-size:14px";
   const t = document.createElement("div"); t.textContent = d.n + " · 핀을 끌거나 지도를 탭해 정확한 위치로 옮기세요"; bar.appendChild(t);
@@ -1383,7 +1384,7 @@ const isOv = (id) => /^B/.test(String(id));
 const ovId = (l) => "B" + leaseId(l.bk ? "B:" + l.addr : "S:" + l.addr + "|" + l.name).slice(1);
 function ovApply(l, ov) {
   l.oid = ovId(l); const f = ov.get(l.oid); if (!f || (Number(f.t) || 0) < (l.ut || 0)) return l;
-  const g = (a, b) => (a === "" || a == null ? b : a), c = Object.assign({}, l, { o0: l, ov: f, rent: g(f.rent, l.rent), dep: g(f.dep, l.dep), key: g(f.key, l.key), mgmt: g(f.mgmt, l.mgmt) }), py = parseFloat(l.py);
+  const g = (a, b) => (a === "" || a == null ? b : a), c = Object.assign({}, l, { o0: l, ov: f, rent: g(f.rent, l.rent), dep: g(f.dep, l.dep), key: g(f.key, l.key), mgmt: g(f.mgmt, l.mgmt) }, f.mv && f.la ? { la: f.la, lo: f.lo } : {}), py = parseFloat(l.py);
   if (c.rent !== l.rent) c.ppr = py > 0 && isFinite(+c.rent) ? Math.round(+c.rent / py * 10) / 10 : "";
   if (c.key !== l.key) c.ppk = py > 0 && c.key !== "" && isFinite(+c.key) ? Math.round(+c.key / py) : "";
   return c;
@@ -1392,6 +1393,21 @@ function ovDiff(l) {  // 직접 수정한 매물의 처음 값
   const o = l.o0, t = []; if (!o) return "";
   if (l.rent !== o.rent) t.push("월세 " + manwon(o.rent)); if (l.dep !== o.dep) t.push("보증금 " + manwon(o.dep)); if (l.key !== o.key) t.push("권리금 " + eokman(o.key)); if (l.mgmt !== o.mgmt) t.push("관리비 " + (o.mgmt || "미확인"));
   return t.join(", ");
+}
+// 직접 수정 저장(금액·관리비·메모·위치 공통)
+function ovSave(l, ch) {
+  const cur = { rent: l.rent, dep: l.dep, key: l.key, mgmt: l.mgmt || "", note: (l.ov && l.ov.note) || "" };
+  let f = flGet(l.oid); if (!f) { f = Object.assign({ id: l.oid, name: l.name, addr: l.addr, area: l.area || "", la: l.la || 37.5, lo: l.lo || 127, up: 0 }, cur); store.fl.push(f); } else if (f.del) Object.assign(f, cur, { mv: 0 });
+  flSave(f, Object.assign({}, ch, { del: 0, date: vtNow().slice(0, 10), who: (sy && sy.who) || "" })); renderDetail();
+}
+// 매물 위치 옮기기: 매장 위치 미세조정과 같은 핀을 쓴다(동기화로 매물 점을 다시 그려도 옮기던 핀은 그대로)
+function lMove(l) {
+  const c = l.la ? { la: l.la, lo: l.lo } : curCenter(), o = l.o0 || l;
+  startAdjust({ n: "매물 " + l.name, la: c.la, lo: c.lo, ola: o.la || c.la, olo: o.lo || c.lo }, { save: async (la, lo) => {
+    if (!l.field) { ovSave(l, { la, lo, mv: 1 }); return; }
+    const f = flGet(l.fid); if (!f) return; flSave(f, { la, lo, area: AREAL[zOf(null, la, lo)] || f.area }); renderDetail();
+    const ad = await revAddr(la, lo); if (ad && ad !== f.addr && !f.del) { flSave(f, { addr: ad }); renderDetail(); }  // 위치 먼저 저장하고 주소는 찾는 대로
+  } });
 }
 const lTyping = () => { const a = document.activeElement; return lForm != null && !!a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && $("#detail").contains(a); };  // 매물 수정 칸에 쓰는 중이면 동기화가 화면을 다시 그리지 않게
 let LBASE = [], FLSHEET = [];
@@ -1410,12 +1426,12 @@ function lMerge() {
 // 위도·경도 칸은 비워 둠 → 예전 버전 지도에서는 매장으로 잘못 뜨지 않음
 const FLK = "매물|";
 const flKey = (f) => FLK + f.id + "|" + (+f.la).toFixed(6) + "," + (+f.lo).toFixed(6);
-const flMoney = (f) => "월세 " + (f.rent === "" ? "-" : f.rent) + " / 보증금 " + (f.dep === "" ? "-" : f.dep) + " / 권리금 " + (f.key === "" ? "-" : f.key) + (isOv(f.id) ? " / 관리비 " + (f.mgmt === "" || f.mgmt == null ? "-" : f.mgmt) : "");
+const flMoney = (f) => "월세 " + (f.rent === "" ? "-" : f.rent) + " / 보증금 " + (f.dep === "" ? "-" : f.dep) + " / 권리금 " + (f.key === "" ? "-" : f.key) + (isOv(f.id) ? " / 관리비 " + (f.mgmt === "" || f.mgmt == null ? "-" : f.mgmt) + (f.mv ? " / 위치 조정" : "") : "");
 function flFromRow(w) {
-  const k = String(w.key), p = k.slice(FLK.length).split("|"), ll = (p[1] || "").split(","), m = String(w.cls || "").match(/월세 (.*?) \/ 보증금 (.*?) \/ 권리금 (.*?)(?: \/ 관리비 (.*))?$/) || [];
+  const k = String(w.key), p = k.slice(FLK.length).split("|"), ll = (p[1] || "").split(","), m = String(w.cls || "").match(/월세 (.*?) \/ 보증금 (.*?) \/ 권리금 (.*?)(?: \/ 관리비 (.*?))?( \/ 위치 조정)?$/) || [];
   const v = (x) => (x == null || x === "-" ? "" : (isFinite(+x) && x !== "" ? +x : x));
   const n = (Array.isArray(w.notes) ? w.notes : []).filter((x) => !x.del).map((x) => x.t).join("\n");
-  return { id: p[0], name: String(w.name || "") === String(w.addr || "") ? "" : String(w.name || ""), addr: String(w.addr || ""), area: String(w.area || ""), rent: v(m[1]), dep: v(m[2]), key: v(m[3]), mgmt: m[4] == null || m[4] === "-" ? "" : m[4], note: n, la: +ll[0] || 0, lo: +ll[1] || 0,
+  return { id: p[0], name: String(w.name || "") === String(w.addr || "") ? "" : String(w.name || ""), addr: String(w.addr || ""), area: String(w.area || ""), rent: v(m[1]), dep: v(m[2]), key: v(m[3]), mgmt: m[4] == null || m[4] === "-" ? "" : m[4], mv: m[5] ? 1 : 0, uk: k, note: n, la: +ll[0] || 0, lo: +ll[1] || 0,
     t: Number(w.ts) || 0, date: w.ts ? new Date(+w.ts).toISOString().slice(0, 10) : "", who: (Array.isArray(w.notes) && w.notes[0] && w.notes[0].w) || w.who || "", up: 1 };
 }
 // 매물 수정: 내 기기에 사본을 두고(상대가 올린 매물이면 사본 생성) 수정 → 같은 key로 덮어씀. 위치가 바뀌면 옛 key 줄은 삭제 표시
@@ -1463,26 +1479,25 @@ function ovEditForm(l, el) {
     const ch = { rent: or(parseMoney(iR.value), o.rent), dep: or(parseMoney(iD.value), o.dep), key: or(parseMoney(iK.value, "eok"), kn ? o.key : l.key), mgmt: m === "" ? o.mgmt : /^\d+(\.\d+)?$/.test(m) ? m + "만" : m, note: iE.value.trim() };
     end();
     if (!l.ov && ch.rent === l.rent && ch.dep === l.dep && ch.key === l.key && ch.mgmt === l.mgmt && !ch.note) { renderDetail(); return; }
-    let f = flGet(l.oid); if (!f) { f = { id: l.oid, name: l.name, addr: l.addr, area: l.area || "", la: l.la || 37.5, lo: l.lo || 127, up: 0 }; store.fl.push(f); }
-    flSave(f, Object.assign(ch, { del: 0, date: vtNow().slice(0, 10), who: (sy && sy.who) || "" })); renderDetail();
+    ovSave(l, ch);
   }), mk("취소", () => { end(); renderDetail(); }));
   if (l.ov) { const b = mk("처음 내용으로", () => { if (b.dataset.s !== "1") { b.dataset.s = "1"; b.textContent = "정말 되돌리기"; b.style.color = "#b42318"; return; } const f = flGet(l.oid); end(); if (f) flSave(f, { del: 1 }); renderDetail(); }); bt.append(b); }
   box.append(gr, hint, wE, bt); el.appendChild(box);
 }
 let flBusy = false;
 async function flFlush() {
-  if (flBusy || !syOn()) return; flBusy = true; let ch = 0;
+  if (flBusy || !syOn()) return; flBusy = true; let ch = 0, bad = false;
   try {
     for (const f of store.fl.filter((x) => !x.up)) {
-      const ts = Number(f.t) || Date.now(); f.t = ts;
+      const ts = Number(f.t) || Date.now(); f.t = ts; const nk = flKey(f); if (f.uk && f.uk !== nk && !(f.oldKeys || []).includes(f.uk)) f.oldKeys = [...(f.oldKeys || []), f.uk]; f.oldKeys = (f.oldKeys || []).filter((x) => x !== nk);
       try {
         if (f.del) { await syPost({ action: "set", key: flKey(f), name: f.name || f.addr, addr: f.addr, area: f.area, del: 1, ts }); for (const ok of (f.oldKeys || [])) await syPost({ action: "set", key: ok, name: f.name || f.addr, addr: f.addr, area: f.area, del: 1, ts }); store.fl = store.fl.filter((x) => x !== f); FLSHEET = FLSHEET.filter((x) => x.id !== f.id); ch++; continue; }
         for (const ok of (f.oldKeys || [])) await syPost({ action: "set", key: ok, name: f.name || f.addr, addr: f.addr, area: f.area, del: 1, ts });
-        f.oldKeys = [];
-        await syPost({ action: "set", key: flKey(f), name: f.name || f.addr, addr: f.addr, area: f.area, visited: 0, cls: flMoney(f), notes: f.note ? [{ id: f.id + "n", w: sy.who || "", t: f.note, c: ts, ts, del: 0 }] : [], booth: "", lat: "", lng: "", ts, dev: isPhone() ? "폰" : "PC" }); if ((Number(f.t) || 0) === ts) { f.up = 1; f.ut = Date.now(); } ch++; }
-      catch (e) { save(); sySt("매물 시트 저장 실패 (이 기기에는 저장됨, 다음 동기화 때 재시도)"); break; }
+        f.oldKeys = []; f.uk = "";
+        await syPost({ action: "set", key: nk, name: f.name || f.addr, addr: f.addr, area: f.area, visited: 0, cls: flMoney(f), notes: f.note ? [{ id: f.id + "n", w: sy.who || "", t: f.note, c: ts, ts, del: 0 }] : [], booth: "", lat: "", lng: "", ts, dev: isPhone() ? "폰" : "PC" }); f.uk = nk; if ((Number(f.t) || 0) === ts) { f.up = 1; f.ut = Date.now(); } ch++; }
+      catch (e) { bad = true; save(); sySt("매물 시트 저장 실패 (이 기기에는 저장됨, 다음 동기화 때 재시도)"); break; }
     }
-  } finally { flBusy = false; if (ch) { save(); lMerge(); } }
+  } finally { flBusy = false; if (ch) { save(); lMerge(); } if (!bad && store.fl.some((x) => !x.up)) setTimeout(flFlush, 800); }
 }
 
 // ===== 현장 추가 매장 수정/삭제 =====
@@ -1542,7 +1557,7 @@ $("#fsbtn").onclick = () => fsSet(!fsOn());
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fsOn()) fsSet(false); });
 
 // ===== 부동산 매물 (비공개 시트에서 불러옴: 공개 페이지에는 데이터를 넣지 않음) =====
-let LIST = [], LMK = [], lEdit = false;
+let LIST = [], LMK = [];
 const GEOK = "imjang-geo-v1"; let geo = {}; try { geo = JSON.parse(localStorage.getItem(GEOK) || "{}"); } catch (e) {}
 const eokman = (v) => { const n = Number(String(v).replace(/,/g, "")); if (v === "" || v == null) return "미확인"; if (!isFinite(n) || String(v).trim() === "") return String(v); if (n < 10000) return n.toLocaleString() + "만"; const e = Math.floor(n / 10000), r = Math.round(n % 10000); return e + "억" + (r ? " " + r.toLocaleString() + "만" : ""); };
 const manwon = (v) => { const n = Number(String(v).replace(/,/g, "")); return v === "" || v == null ? "미확인" : isFinite(n) && String(v).trim() !== "" ? n.toLocaleString() + "만" : String(v); };
@@ -1592,7 +1607,7 @@ function paintListings() {
 }
 function selectListing(i) {
   { const h = lHost(LIST[i]); if (h && h.bl === i && pass(h)) { select(h.id, true); return; } }
-  const prev = selected; selected = null; selectedK = null; if (selectedL !== i) { lForm = null; lEdit = false; } selectedL = i; fsHidden = false;
+  const prev = selected; selected = null; selectedK = null; if (selectedL !== i) lForm = null; selectedL = i; fsHidden = false;
   if (prev != null) setIcon(prev);
   renderDetail(); renderList(); paintListings(); try { fsInfo(); } catch (e) {}
   const l = LIST[i]; try { if (map && l.la) { map.setZoom(Math.max(map.getZoom(), 17)); map.panTo(new naver.maps.LatLng(l.la, l.lo)); } } catch (e) {}
@@ -1611,7 +1626,7 @@ function renderListing(l, el, host) {  // host: 이 자리 매장 상세 안에 
   else { row("주소", l.addr); row("월세 / 보증금", manwon(l.rent) + " / " + manwon(l.dep), "num"); row("권리금", eokman(l.key), "num"); row("협의예상금", l.neg); row("평수", l.py ? l.py.replace(/^(\d+(?:\.\d+)?)/, "$1평") : "");
   row("평당 월세", l.ppr === "" ? "" : manwon(l.ppr), "num"); row("평당 권리금", l.ppk === "" ? "" : manwon(l.ppk), "num"); row("관리비", l.mgmt);
   row("확인일", l.date); row("확인 부동산", l.agent + (l.tel ? " · " + l.tel : ""));
-  if (l.ov) { const f = l.ov, df = ovDiff(l); if (f.note) row("추가 메모", f.note); row("직접 수정", String(f.date || "").slice(2).replace(/-/g, ".") + (f.who ? " · " + f.who : "") + (f.up ? "" : syOn() ? " · 시트 전송 대기" : " · 이 기기에만 저장") + (df ? " (처음 " + df + ")" : "")); }
+  if (l.ov) { const f = l.ov, df = ovDiff(l); if (f.note) row("추가 메모", f.note); row("직접 수정", String(f.date || "").slice(2).replace(/-/g, ".") + (f.who ? " · " + f.who : "") + (f.up ? "" : syOn() ? " · 시트 전송 대기" : " · 이 기기에만 저장") + (f.mv ? " · 위치 옮김" : "") + (df ? " (처음 " + df + ")" : "")); }
   row("특이사항", l.note); }
   const oEd = () => { const b = document.createElement("button"); b.type = "button"; b.className = "lgbtn"; b.textContent = "내용 수정"; b.onclick = () => { lForm = l.oid; renderDetail(); }; return b; };
   if (host) { if (lForm === l.oid) ovEditForm(l, el); else { const w = document.createElement("div"); w.style.marginTop = "8px"; w.appendChild(oEd()); el.insertBefore(w, el.querySelector(".links")); } return; }
@@ -1619,23 +1634,18 @@ function renderListing(l, el, host) {  // host: 이 자리 매장 상세 안에 
   [["카카오맵에서 열기", "https://map.kakao.com/link/search/" + encodeURIComponent(l.addr)], ["네이버지도에서 검색", "https://map.naver.com/p/search/" + encodeURIComponent("서울 " + l.addr)]].forEach(([t, h]) => { const a = document.createElement("a"); a.href = h; a.target = "_blank"; a.rel = "noopener"; a.textContent = t; ln.appendChild(a); });
   { const bx = document.createElement("div"); bx.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center";
     const mkb = (t, f) => { const b = document.createElement("button"); b.type = "button"; b.className = "lgbtn"; b.textContent = t; b.onclick = f; return b; };
-    const i = LIST.indexOf(l), mk = LMK[i];
+    
     if (l.field) {
-      if (lEdit) { const t = document.createElement("span"); t.style.cssText = "font-size:12px;color:var(--muted)"; t.textContent = "지도의 주황 마름모를 끌어 옮기세요";
-        bx.append(t, mkb("위치 저장", async () => { try { const p = mk.getPosition(), la = p.lat(), lo = p.lng(); mk.setDraggable(false); lEdit = false; const f = flGet(l.fid); if (!f) return;
-          const ad = await revAddr(la, lo); flSave(f, { la, lo, addr: ad || f.addr, area: AREAL[zOf(null, la, lo)] || f.area }); } catch (e) {} }),
-          mkb("취소", () => { try { if (mk && l.old) { mk.setPosition(new naver.maps.LatLng(l.old[0], l.old[1])); mk.setDraggable(false); } } catch (e) {} lEdit = false; renderDetail(); }));
-      } else if (lForm !== l.fid) { const dbtn = mkb("매물 삭제", () => {
+      if (lForm !== l.fid) { const dbtn = mkb("매물 삭제", () => {
           if (dbtn.dataset.s !== "1") { dbtn.dataset.s = "1"; dbtn.textContent = "정말 삭제 (파트너 폰에서도 사라짐)"; dbtn.style.color = "#b42318"; return; }
           const f = flGet(l.fid); if (!f) return; f.del = 1; f.up = 0; f.t = Date.now();
-          lForm = null; lEdit = false; selectedL = null; save(); lMerge(); flFlush(); renderDetail(); renderList(); paintListings();
+          lForm = null; selectedL = null; save(); lMerge(); flFlush(); renderDetail(); renderList(); paintListings();
         });
-        bx.append(mkb("내용 수정", () => { lForm = l.fid; renderDetail(); }), mkb("위치 수정", () => { lEdit = true; l.old = [l.la, l.lo]; try { if (mk) mk.setDraggable(true); } catch (e) {} renderDetail(); }), dbtn); }
-    } else if (l.sk) { const sd = DATA.find((x) => skey(x) === l.sk); if (sd) bx.append(mkb((l.sb ? "같은 건물 매장 보기 (" : "이 자리 매장 보기 (") + sd.n + ")", () => select(sd.id, true))); } else if (!lEdit) bx.append(mkb("위치 수정", () => { lEdit = true; l.old = [l.la, l.lo]; try { if (mk) mk.setDraggable(true); } catch (e) {} renderDetail(); }));
-    else { const t = document.createElement("span"); t.style.cssText = "font-size:12px;color:var(--muted)"; t.textContent = "지도의 주황 마름모를 끌어 옮기세요";
-      bx.append(t, mkb("위치 저장", async () => { try { const p = mk.getPosition(); l.la = p.lat(); l.lo = p.lng(); mk.setDraggable(false); lEdit = false; LPOS[l.addr] = [l.la, l.lo]; if (l.o0) { l.o0.la = l.la; l.o0.lo = l.lo; } renderDetail(); await syPost({ action: "listpos", addr: l.addr, lat: l.la, lng: l.lo }); } catch (e) { sySt("위치 저장 실패 (이 기기에는 저장됨)"); } }),
-        mkb("취소", () => { try { if (mk && l.old) { mk.setPosition(new naver.maps.LatLng(l.old[0], l.old[1])); mk.setDraggable(false); } } catch (e) {} lEdit = false; renderDetail(); })); }
-    if (!l.field && !lEdit && lForm !== l.oid) bx.prepend(oEd());
+        bx.append(mkb("내용 수정", () => { lForm = l.fid; renderDetail(); }), mkb("📍 위치 옮기기", () => lMove(l)), dbtn); }
+    } else {
+      if (lForm !== l.oid) { bx.append(oEd()); if (!l.sk || l.sb) bx.append(mkb("📍 위치 옮기기", () => lMove(l))); }
+      if (l.sk) { const sd = DATA.find((x) => skey(x) === l.sk); if (sd) bx.append(mkb((l.sb ? "같은 건물 매장 보기 (" : "이 자리 매장 보기 (") + sd.n + ")", () => select(sd.id, true))); }
+    }
     el.appendChild(bx); if (l.field && lForm === l.fid) lEditForm(l, el); if (!l.field && lForm === l.oid) ovEditForm(l, el); }
   if (l.approx) { const m = document.createElement("div"); m.style.cssText = "font-size:12px;color:var(--muted);margin-top:6px"; m.textContent = "※ 정확한 주소 변환이 안 돼 근처 매장 위치로 대략 표시했습니다."; el.appendChild(m); }
   if (!l.la) { const m = document.createElement("div"); m.className = "msg"; m.style.cssText = "font-size:12px;color:#b42318;margin-top:6px"; m.textContent = "지도 위치를 찾지 못해 표시하지 못했습니다 (주소 변환 실패)."; el.appendChild(m); }
