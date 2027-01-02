@@ -246,7 +246,17 @@ body.fsb{overflow:hidden}
 .addp .btns .msg{font-size:11px;min-width:0}
 #addPos{font-size:11px !important;line-height:1.3}
 .addp .btns{gap:6px}
-.mapctl{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100% - 110px);z-index:5}
+.mapctl{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100% - 110px);z-index:7}
+.qbar{position:relative;display:flex;align-items:center;gap:4px;width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.qbar.on{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.qbar input{flex:1 1 0;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:16px;padding:4px 6px;font-family:inherit}
+.qbar select{flex:0 1 auto;width:38%;max-width:150px;min-width:0;border:0;border-left:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;padding:6px 2px;font-family:inherit}
+.qbar button.qx{border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;padding:6px;cursor:pointer}
+.qsug{position:absolute;left:0;right:0;top:calc(100% + 4px);max-height:min(260px,32vh);overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:9}
+.qsug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);padding:8px 10px;font-size:14px;cursor:pointer;font-family:inherit}
+.qsug button:hover,.qsug button:focus{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.qsug small{display:block;color:var(--muted);font-size:11px}
+.qcnt{background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:12px;padding:3px 10px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .lgbtn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .lgbtn:hover{border-color:var(--accent)}
 .sheet{position:absolute;left:10px;right:10px;bottom:22px;z-index:6;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:none}
@@ -275,7 +285,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 200</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 201</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -292,6 +302,8 @@ body.fsb{overflow:hidden}
       <button id="fsbtn" class="lgbtn" type="button">전체화면</button>
       <button id="locbtn" class="lgbtn" type="button">내 위치</button>
       <div class="mapctl">
+        <div class="qbar" id="qbar"><input id="mq" type="text" placeholder="매장·브랜드 검색" aria-label="매장명 또는 브랜드 검색" autocomplete="off" enterkeyhint="search"><span id="mBrand" style="display:contents"></span><button type="button" class="qx" id="mqx" aria-label="검색 지우고 전체 매장 보기" hidden>✕</button><div class="qsug" id="mqs" hidden></div></div>
+        <div class="qcnt" id="mqc" role="status" hidden></div>
         <button id="lgbtn" class="lgbtn" type="button" aria-expanded="false">범례 ▸</button>
         <div class="legend" id="legend" hidden>
         <div class="title">권역 면 색 = 추정 실매출 평균 (상한+400, 만원) · 중앙값 병기</div>
@@ -652,7 +664,12 @@ DATA.forEach((d) => {
 const tier = (h) => h == null ? -1 : h <= 500 ? 0 : h <= 1500 ? 1 : h <= 3000 ? 2 : h <= 5000 ? 3 : 4;
 let selected = null, selectedL = null, map = null, markers = [];
 /* ---------- 필터·목록·상세 ---------- */
-const F = { zone: "all", ou: "all", visit: "all", brand: "all" };
+const F = { zone: "all", ou: "all", visit: "all", brand: "all", q: "", pick: null };
+// 지도 위 검색·브랜드 선택: 걸러진 매장만 지도에 남긴다(매물 마름모·짐보관 점도 함께 숨김). 띄어쓰기 = 모두 포함, 쉼표 = 또는
+const nz = (x) => String(x || "").toLowerCase().replace(/[\s()·.\-_]/g, "");
+const qHay = (d) => d.qh || (d.qh = nz(d.n + bOf(d) + (d.fo || "") + (AREAL[d.z] || "")));
+const passQ = (d) => F.pick != null ? d.id === F.pick : !F.q || F.q.split(",").map((g) => g.trim().split(/\s+/).map(nz).filter(Boolean)).filter((g) => g.length).some((g) => g.every((w) => qHay(d).includes(w)));
+const qOnly = () => !!F.q.trim() || F.brand !== "all";
 const OPTS = {
   fOu: [["all", "전체"], ["has", "매출 확인"], ["none", "매출 없음(전체)"], ["unk", "미확인"], ["reg", "미등록"], ["hid", "비공개"], ["diff", "확인 필요"], ["ou", "오픈업에만"]],
   fVisit: [["all", "전체"], ["no", "아직"], ["yes", "방문함"]]
@@ -670,6 +687,7 @@ function buildArea() {
 function fitFiltered() {
   if (!map) return;
   const rows = DATA.filter(pass); if (!rows.length) return;
+  if (rows.length === 1) { map.setCenter(new naver.maps.LatLng(rows[0].mla, rows[0].mlo)); map.setZoom(17); return; }
   const b = new naver.maps.LatLngBounds(new naver.maps.LatLng(rows[0].mla, rows[0].mlo), new naver.maps.LatLng(rows[0].mla, rows[0].mlo));
   rows.forEach(d => b.extend(new naver.maps.LatLng(d.mla, d.mlo)));
   map.fitBounds(b, { top: 50, right: 50, bottom: 110, left: 50 });
@@ -688,7 +706,7 @@ function passOu(d) {
 const pass = (d) => (F.zone === "all" || d.z === F.zone)
   && passOu(d)
   && (F.visit === "all" || (F.visit === "yes") === d.vis)
-  && passBrand(d);
+  && passBrand(d) && passQ(d);
 function passBrand(d) {
   const f = F.brand; if (f === "all") return true; const b = bOf(d);
   if (f === "cand") return CAND.includes(b);
@@ -696,7 +714,7 @@ function passBrand(d) {
   return b === f;
 }
 function buildBrand() {
-  const el = $("#fBrand"); if (!el) return; el.innerHTML = "";
+  ["fBrand", "mBrand"].forEach((id) => { const el = $("#" + id); if (!el) return; el.innerHTML = "";
   const sel = document.createElement("select"); sel.setAttribute("aria-label", "브랜드");
   const cnt = {}; DATA.forEach((d) => { const b = bOf(d); cnt[b] = (cnt[b] || 0) + 1; });
   const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); };
@@ -706,8 +724,8 @@ function buildBrand() {
   Object.keys(cnt).filter((b) => b !== "기타").sort((a, b) => cnt[b] - cnt[a]).forEach((b) => opt(b, b + " (" + cnt[b] + ")"));
   if (cnt["기타"]) opt("기타", "기타 브랜드 (" + cnt["기타"] + ")");
   sel.value = F.brand;
-  sel.onchange = () => { F.brand = sel.value; refresh(); fitFiltered(); };
-  el.appendChild(sel);
+  sel.onchange = () => { F.brand = sel.value; F.pick = null; refresh(); fitFiltered(); };
+  el.appendChild(sel); });
 }
 function bOpen(on) { $("#brows").hidden = !on; $("#barr").textContent = on ? "▾" : "▸"; $("#bhead").setAttribute("aria-expanded", String(on)); }
 function renderBrandPanel() {
@@ -730,7 +748,7 @@ function renderBrandPanel() {
   });
   h += '</table></div><div class="nt">오픈업 중앙값 = 매출 확인 매장의 오픈업 상한값(만원/월) 중앙값, 폐업 매장 제외. 추이 = 최근 3개월(26.06~08) 평균이 직전 3개월(03~05)보다 15% 이상 오르면 ↑, 15% 이상 내리면 ↓. 정보공개서 서울 = 공정위 정보공개서의 서울 가맹점 연평균 매출 ÷ 12 (2024~2025년 기준). 폐점률 = (계약종료+해지) ÷ 가맹점수. ★ = 후보 브랜드. 행을 누르면 그 브랜드만 지도에 표시.</div>';
   box.innerHTML = h;
-  box.querySelectorAll("tr.br").forEach((tr) => { tr.onclick = () => { const b = tr.dataset.b; F.brand = F.brand === b ? "all" : b; refresh(); fitFiltered(); }; });
+  box.querySelectorAll("tr.br").forEach((tr) => { tr.onclick = () => { const b = tr.dataset.b; F.brand = F.brand === b ? "all" : b; F.pick = null; refresh(); fitFiltered(); }; });
 }
 const revStr = (rev) => String(rev).replace(/,/g, "").replace(/(\d+)/g, (m) => fmt(+m)).replace(/≤/g, "~").replace("~", " ~ ").trim();
 const histOf = (d) => (d.hist || []).filter((h) => h && h.hi != null);
@@ -1076,6 +1094,7 @@ function hull(pts) {
 
 // 짐보관·사물함 레이어 (사진매장 DATA·권역 통계와 분리)
 const LOCK = [{"n":"러기지라운지 북촌락커","c":"보관,저장","j":"종로구 경운동 89-4 102동 1층 108호","r":"삼일대로 461","la":37.5757373,"lo":126.9856119,"ou":"오픈업 미등록"},{"n":"러기지라운지 안국락커","c":"보관,저장","j":"종로구 운니동 98-20 1층 101호","r":"율곡로 82","la":37.5771893,"lo":126.9881542,"ou":"오픈업 미등록"},{"n":"스테이","kn":"스테이스테이","c":"카페,디저트","h":"24시간 영업","j":"종로구 동숭동 1-44","r":"동숭길 113","la":37.5829764,"lo":127.0035861,"ou":"오픈업 미등록"},{"n":"낙산 물품보관소","c":"임대,대여","h":"24시간 영업","j":"종로구 동숭동 1-147 1층 7호","r":"동숭길 51","la":37.5805387,"lo":127.004202,"ou":"오픈업 미등록"},{"n":"댕로사물함","c":"보관,저장","h":"24시간 영업","j":"종로구 동숭동 1-83 1층","r":"동숭길 101","la":37.5824723,"lo":127.0040093,"ou":"오픈업 미등록"},{"n":"놓고가 사물함","c":"장소대여","h":"24시간 영업","j":"종로구 동숭동 1-67 1층 2-1호","r":"대학로10길 17","la":37.5820934,"lo":127.0031735,"ou":"오픈업 미등록"},{"n":"연뮤덕사물함","c":"보관,저장","h":"24시간 영업","j":"종로구 동숭동 1-43 1층","r":"동숭길 117","la":37.5831728,"lo":127.0034773,"ou":"오픈업 미등록"},{"n":"혜화로사물함 2호점","c":"베이커리","j":"종로구 동숭동 19-1","r":"동숭4길 5","la":37.5832591,"lo":127.0040042},{"n":"포도알 사물함","c":"임대,대여","h":"24시간 영업","j":"종로구 동숭동 1-67 1층 16-1호","r":"대학로10길 17","la":37.5820934,"lo":127.0031735}];
+function lkSync() { LKM.forEach((m) => m.setMap(lkOn && !qOnly() ? map : null)); if (qOnly() && lkIw) { lkIw.close(); lkIwFor = null; } }
 let LKM = [], lkOn = true, lkIw = null, lkIwFor = null, selectedK = null;
 const LKK = "보관|";
 const lkKey = (l) => LKK + (l.kn || l.n) + "|" + (+l.la).toFixed(6) + "," + (+l.lo).toFixed(6);
@@ -1167,7 +1186,7 @@ function initLockers() {
   });
   naver.maps.Event.addListener(map, "click", () => { if (lkIw) { lkIw.close(); lkIwFor = null; } });
   const cb = document.getElementById("lkchk");
-  if (cb) { cb.checked = lkOn; cb.onchange = () => { lkOn = cb.checked; try { localStorage.setItem("photomaps_lk", lkOn ? "1" : "0"); } catch (e) {} LKM.forEach((m) => m.setMap(lkOn ? map : null)); if (!lkOn && lkIw) { lkIw.close(); lkIwFor = null; } }; }
+  if (cb) { cb.checked = lkOn; cb.onchange = () => { lkOn = cb.checked; try { localStorage.setItem("photomaps_lk", lkOn ? "1" : "0"); } catch (e) {} lkSync(); if (!lkOn && lkIw) { lkIw.close(); lkIwFor = null; } }; }
 }
 // 매장 위치가 바뀌면(현장 위치 조정·다른 기기 동기화) 그 권역 경계선을 다시 그린다
 function rebuildZone(z) {
@@ -1210,7 +1229,7 @@ const ZP = {};
 const ZTIER = [[1000, "#f6e3a8"], [2000, "#f2c58e"], [3000, "#e9a07c"], [5000, "#d97b66"], [1e9, "#b5524a"]];
 function paintAreas() {
   if (!map) return;
-  const narrowed = F.brand !== "all" || F.ou !== "all" || F.visit !== "all";
+  const narrowed = qOnly() || F.ou !== "all" || F.visit !== "all";
   const bname = F.brand === "all" ? "" : F.brand === "cand" ? "후보 3" : F.brand === "risk" ? "위험 브랜드" : F.brand;
   Object.entries(ZP).forEach(([z, o]) => { try {
     const all = DATA.filter((d) => d.z === z), rows = narrowed ? all.filter(pass) : all;
@@ -1221,14 +1240,33 @@ function paintAreas() {
     const col = avg == null ? "#6f7e8a" : ZTIER.find((t) => avg < t[0])[1];
     o.poly.setOptions({ fillColor: col, fillOpacity: avg == null ? 0.04 : (narrowed ? 0.08 : 0.12), strokeColor: col, strokeStyle: avg == null ? "shortdash" : "solid" });
     const stat = avg == null ? " · 매출 미확인" : " · 평균 " + Math.round(avg).toLocaleString() + "만 (중앙값 " + Math.round(med).toLocaleString() + ")";
-    const txt = narrowed ? o.label + " · " + (bname ? bname + " " : "") + rows.length + "곳" + stat : o.label + stat;
+    const txt = narrowed ? o.label + " · " + (bname ? bname + " " : "") + (F.q.trim() ? "'" + F.q.trim() + "' " : "") + rows.length + "곳" + stat : o.label + stat;
     o.lab.setIcon({ content: '<div class="zl" style="color:#16212b;text-shadow:0 0 3px #fff,0 0 3px #fff">' + txt.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</div>", anchor: new naver.maps.Point(0, 0) });
   } catch (e) { console.warn("area", z, e); } });
 }
 // 매물이 지금 있는 매장 자리(sk, 같은 건물 sb 제외)면 그 매장. 지도에는 매장 네모 하나로 합쳐 보이고, 매장이 필터로 가려질 때만 매물 마름모를 따로 보인다
 const lHost = (l) => (l && l.sk && !l.sb && DATA.find((d) => skey(d) === l.sk)) || null;
-function lHostSync() { if (!map) return; LIST.forEach((l, i) => { if (!LMK[i] || !l.sk || l.sb) return; const h = lHost(l); try { LMK[i].setMap(h && h.bl === i && markers[h.id] && pass(h) ? null : map); } catch (e) {} }); }
-function applyFilter() { if (!map) return; DATA.forEach((d) => markers[d.id] && markers[d.id].setMap(pass(d) ? map : null)); lHostSync(); try { paintAreas(); } catch (e) { console.warn("paintAreas", e); } }
+function lHostSync() { if (!map) return; LIST.forEach((l, i) => { if (!LMK[i]) return; const h = l.sk && !l.sb ? lHost(l) : null; try { LMK[i].setMap(qOnly() || (h && h.bl === i && markers[h.id] && pass(h)) ? null : map); } catch (e) {} }); }
+function applyFilter() { if (!map) return; DATA.forEach((d) => markers[d.id] && markers[d.id].setMap(pass(d) ? map : null)); lHostSync(); lkSync(); try { paintAreas(); } catch (e) { console.warn("paintAreas", e); } }
+// 검색 줄: 글자를 치면 바로 걸러지고, 아래 목록에서 브랜드나 매장 하나를 고를 수도 있다
+function qSync() {
+  const on = qOnly(), n = on ? DATA.filter(pass).length : 0, c = $("#mqc");
+  $("#qbar").classList.toggle("on", on); $("#mqx").hidden = !on; c.hidden = !on;
+  if (on) c.textContent = (F.zone !== "all" ? AREAL[F.zone] + " 안 " : "") + (n ? n + "곳만 표시 중" : "맞는 매장이 없습니다");
+}
+function qSug() {
+  const box = $("#mqs"), q = F.q.trim(); box.innerHTML = ""; box.hidden = true; if (!q || F.pick != null || q.includes(",")) return;
+  const add = (t, s, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; const m = document.createElement("small"); m.textContent = s; b.appendChild(m); b.onclick = () => { box.hidden = true; $("#mq").blur(); fn(); }; box.appendChild(b); };
+  const cnt = {}; DATA.forEach((d) => { const b = bOf(d); cnt[b] = (cnt[b] || 0) + 1; });
+  Object.keys(cnt).filter((b) => b !== "기타" && nz(b).includes(nz(q))).sort((a, b) => cnt[b] - cnt[a]).slice(0, 5).forEach((b) => add(b, "브랜드 · " + cnt[b] + "곳", () => { F.brand = b; F.q = ""; $("#mq").value = ""; refresh(); fitFiltered(); }));
+  DATA.filter(pass).slice(0, 30).forEach((d) => add(d.n, (AREAL[d.z] || "") + " · " + (d.r || d.j || "현장 추가"), () => { F.pick = d.id; F.q = d.n; $("#mq").value = d.n; refresh(); select(d.id, true); }));
+  box.hidden = !box.children.length;
+}
+{ let t = null; const i = $("#mq");
+  i.oninput = () => { clearTimeout(t); t = setTimeout(() => { F.q = i.value; F.pick = null; refresh(); qSug(); fitFiltered(); }, 250); };
+  i.onfocus = qSug; i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { i.blur(); $("#mqs").hidden = true; } else if (e.key === "Escape") $("#mqs").hidden = true; };
+  document.addEventListener("pointerdown", (e) => { if (!$("#qbar").contains(e.target)) $("#mqs").hidden = true; });
+  $("#mqx").onclick = () => { clearTimeout(t); F.q = ""; F.pick = null; F.brand = "all"; i.value = ""; $("#mqs").hidden = true; refresh(); fitFiltered(); }; }
 function refresh(all) {
   { const t = latestIdx(), m = (t - 1) % 12 + 1; $("#lgN").textContent = m + "월 매출로 갱신했거나 " + (m % 12 + 1) + "월부터 새로 넣은 곳"; }
   buildArea(); buildBrand(); ["fOu", "fVisit"].forEach(buildSeg); renderBrandPanel();
@@ -1237,7 +1275,7 @@ function refresh(all) {
   { const n = DATA.filter(d => d.s === "ou" && d.cls !== "closed").length; $("#cOnly").textContent = n; $("#cOnlyW").hidden = !n; }
   $("#cDiff").textContent = DATA.filter(d => d.s === "diff").length;
   $("#cVisit").textContent = DATA.filter(d => d.vis).length;
-  renderList(); applyFilter(); if (all) { DATA.forEach((d) => { if (markers[d.id]) setIcon(d.id); }); } else if (selected != null) setIcon(selected);
+  qSync(); renderList(); applyFilter(); if (all) { DATA.forEach((d) => { if (markers[d.id]) setIcon(d.id); }); } else if (selected != null) setIcon(selected);
 }
 $("#sort").onchange = () => { if ($("#sort").value === "near" && !me) locate(); renderList(); };
 $("#locbtn").onclick = locate;
