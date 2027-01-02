@@ -285,7 +285,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 206</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 207</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -394,7 +394,7 @@ body.fsb{overflow:hidden}
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="lgbtn" id="sySave">저장·연결</button><button type="button" class="lgbtn" id="sySync">지금 동기화</button><button type="button" class="lgbtn" id="syInv">초대 링크 복사</button><button type="button" class="lgbtn" id="syRe">내 기록 전부 다시 보내기</button></div>
           <div id="sySt" style="font-size:12px;color:var(--muted)"></div>
         </div></details>
-      <details class="panel" id="cmp"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">권역별 매출 비교 (오픈업 상한+400만원)</summary><div id="cmpbox" style="overflow-x:auto;margin-top:8px"></div><div style="color:var(--muted);font-size:12px;margin-top:6px">매출 없는 매장은 제외하고 계산. 기준월이 권역마다 달라 참고용입니다.</div></details>
+      <details class="panel" id="cmp"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">권역별 매출 순위 (오픈업 상한+400만원)</summary><div id="cmpbox" style="overflow-x:auto;margin-top:8px"></div><div style="color:var(--muted);font-size:12px;margin-top:6px">매출 없는 매장은 제외하고 계산. 기준월이 권역마다 달라 참고용입니다.</div></details>
       <div class="foot"><span>오픈업 매출은 추정 구간이며 기준월이 지역마다 다릅니다(홍대·북촌·혜화·익선·을지로 8월, 이태원·용산 7월, 성수 6월 등).</span><span>방문 체크·메모·사진은 이 기기의 브라우저에만 저장됩니다(브라우저 데이터를 지우면 사라짐). 사진은 사진 화면의 "저장"으로 꺼낼 수 있습니다.</span>
         <button type="button" class="lgbtn" id="expbtn" style="justify-self:start">메모·방문 기록 내보내기</button><button type="button" class="lgbtn" id="cpbtn" style="justify-self:start">기록 복사하기 (파일 저장이 안 될 때)</button><textarea id="cpbox" readonly rows="6" hidden style="width:100%;font-size:12px;box-sizing:border-box"></textarea><div id="cpmsg" style="font-size:12px;color:var(--muted)"></div></div>
     </div>
@@ -675,11 +675,24 @@ const OPTS = {
   fVisit: [["all", "전체"], ["no", "아직"], ["yes", "방문함"]]
 };
 const KEYS = { fOu: "ou", fVisit: "visit" };
+// 권역 매출 순위: 평균(오픈업 상한+400만원), 폐업 제외. 매출 확인 3곳 미만은 한 매장에 좌우되므로 순위에서 뺀다(브랜드를 고르면 1곳부터)
+function zoneRank(all) {
+  const g = {}; DATA.forEach((d) => { if (!all && !passBrand(d)) return; const o = g[d.z] || (g[d.z] = { z: d.z, n: 0, v: [] }); o.n++; if (d.hi != null && d.cls !== "closed") o.v.push(d.hi + 400); });
+  const min = all || F.brand === "all" ? 3 : 1, rows = Object.values(g).filter((o) => AREAL[o.z]).map((o) => { const v = o.v.sort((x, y) => x - y), k = v.length, m = k >> 1; return { z: o.z, n: o.n, k, p: k ? v.reduce((x, y) => x + y, 0) / k : null, m: k ? (k % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null, h: v.filter((x) => x >= 3000).length }; });
+  const by = (x, y) => y.p - x.p || y.k - x.k;
+  return { top: rows.filter((r) => r.k >= min).sort(by), few: rows.filter((r) => r.k && r.k < min).sort(by), none: rows.filter((r) => !r.k).sort((x, y) => y.n - x.n) };
+}
 function buildArea() {
   const el = $("#fZone"); el.innerHTML = "";
   const sel = document.createElement("select"); sel.setAttribute("aria-label", "권역");
   const o0 = document.createElement("option"); o0.value = "all"; o0.textContent = "전체 (" + DATA.length + ")"; sel.appendChild(o0);
-  AREAS.forEach((a) => { const n = DATA.filter(d => d.z === a[0]).length; if (!n) return; const o = document.createElement("option"); o.value = a[0]; o.textContent = a[1] + " (" + n + ")"; sel.appendChild(o); });
+  const grp = (t) => { const g = document.createElement("optgroup"); g.label = t; sel.appendChild(g); return g; }, add = (g, z, t) => { const o = document.createElement("option"); o.value = z; o.textContent = t; g.appendChild(o); };
+  const R = zoneRank(), b = F.brand === "all" ? "" : F.brand === "cand" ? "후보 3 " : F.brand === "risk" ? "위험 브랜드 " : F.brand + " ";
+  const line = (r) => AREAL[r.z] + " · " + Math.round(r.p).toLocaleString() + "만 (" + r.k + "/" + r.n + "곳)";
+  if (R.top.length) { const g = grp(b + "평균 매출 순위 (매출 확인/전체)"); R.top.forEach((r, i) => add(g, r.z, (i + 1) + "위 " + line(r))); }
+  if (R.few.length) { const g = grp("매출 확인 1~2곳뿐 (순위 제외)"); R.few.forEach((r) => add(g, r.z, line(r))); }
+  if (R.none.length) { const g = grp("매출 미확인"); R.none.forEach((r) => add(g, r.z, AREAL[r.z] + " (" + r.n + "곳)")); }
+  if (F.zone !== "all" && ![...sel.options].some((o) => o.value === F.zone)) add(sel, F.zone, AREAL[F.zone] + " (0곳)");
   sel.value = F.zone;
   sel.onchange = () => { F.zone = sel.value; refresh(); fitFiltered(); };
   el.appendChild(sel);
@@ -1062,11 +1075,11 @@ function buildMemos(d, k) {
 }
 
 function buildCmp() {
-  const g = {}; DATA.forEach((d) => { const a = AREAL[d.z]; const o = g[a] || (g[a] = { n: 0, v: [] }); o.n++; if (d.hi != null && d.cls !== "closed") o.v.push(d.hi + 400); });
-  const med = (v) => { const a = [...v].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
-  const rows = Object.entries(g).map(([a, o]) => ({ a, n: o.n, k: o.v.length, m: o.v.length ? med(o.v) : null, p: o.v.length ? o.v.reduce((x, y) => x + y, 0) / o.v.length : null, h: o.v.filter((x) => x >= 3000).length })).sort((x, y) => (y.p ?? -1) - (x.p ?? -1));
-  let h = '<table style="border-collapse:collapse;font-size:12px;white-space:nowrap"><tr><th align=left>권역</th><th>매출확인/전체</th><th>평균</th><th>중앙값</th><th>3천↑</th></tr>';
-  rows.forEach((r) => { h += "<tr><td>" + r.a + "</td><td align=center>" + r.k + "/" + r.n + "</td><td align=right>" + (r.p == null ? "—" : Math.round(r.p).toLocaleString()) + "</td><td align=right>" + (r.m == null ? "—" : Math.round(r.m).toLocaleString()) + "</td><td align=center>" + r.h + "</td></tr>"; });
+  const R = zoneRank(true), num = (x) => x == null ? "—" : Math.round(x).toLocaleString();
+  let h = '<table style="border-collapse:collapse;font-size:12px;white-space:nowrap"><tr><th>순위</th><th align=left>권역</th><th>매출확인/전체</th><th>평균</th><th>중앙값</th><th>3천↑</th></tr>';
+  const row = (r, i) => { h += "<tr><td align=center>" + i + "</td><td>" + AREAL[r.z] + "</td><td align=center>" + r.k + "/" + r.n + "</td><td align=right>" + num(r.p) + "</td><td align=right>" + num(r.m) + "</td><td align=center>" + r.h + "</td></tr>"; };
+  const sec = (t) => { h += '<tr><td colspan="6" style="color:var(--muted)"><b>' + t + "</b></td></tr>"; };
+  R.top.forEach((r, i) => row(r, i + 1)); sec("매출 확인 1~2곳뿐 (순위 제외)"); R.few.forEach((r) => row(r, "–")); sec("매출 미확인"); R.none.forEach((r) => row(r, "–"));
   $("#cmpbox").innerHTML = h + "</table>"; $("#cmpbox").querySelectorAll("td,th").forEach((c) => c.style.padding = "3px 8px");
 }
 function select(id, fromList) {
