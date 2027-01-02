@@ -285,7 +285,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 202</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 203</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -1263,7 +1263,7 @@ function qSug() {
   box.hidden = !box.children.length;
 }
 { let t = null; const i = $("#mq");
-  i.oninput = () => { clearTimeout(t); t = setTimeout(() => { F.q = i.value; F.pick = null; refresh(); qSug(); fitFiltered(); }, 250); };
+  i.oninput = () => { clearTimeout(t); t = setTimeout(() => { F.q = i.value; F.pick = null; refresh(); if (document.activeElement === i) qSug(); fitFiltered(); }, 250); };
   i.onfocus = qSug; i.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { i.blur(); $("#mqs").hidden = true; } else if (e.key === "Escape") $("#mqs").hidden = true; };
   document.addEventListener("pointerdown", (e) => { if (!$("#qbar").contains(e.target)) $("#mqs").hidden = true; });
   $("#mqx").onclick = () => { clearTimeout(t); F.q = ""; F.pick = null; F.brand = "all"; i.value = ""; $("#mqs").hidden = true; refresh(); fitFiltered(); }; }
