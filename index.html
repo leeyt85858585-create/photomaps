@@ -210,7 +210,7 @@ body.fsb{overflow:hidden}
 .mk.none.vis .d::after{color:#2f7d4f}
 .mk .l{display:none;position:absolute;left:11px;top:-8px;white-space:nowrap;font:500 11px var(--font-body);color:#16212b;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
 .zoomed .mk .l,.mk.sel .l{display:inline}
-.zl{font:700 13px var(--font-body);white-space:nowrap;transform:translate(-50%,-100%)}
+.zl{font:700 12px var(--font-body);line-height:18px;white-space:nowrap;transform:translate(-50%,-100%);color:#16212b;background:rgba(255,255,255,.9);border:1px solid rgba(22,33,43,.25);border-radius:999px;padding:0 7px;pointer-events:none}
 .err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;background:var(--mapbg);color:var(--ink)}
 #zbar{position:absolute;left:10px;right:10px;bottom:22px;z-index:8}
 .mapcard.fs #zbar{bottom:14px}
@@ -285,7 +285,7 @@ body.fsb{overflow:hidden}
 </style></head><body>
 <div class="wrap">
   <header>
-    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 205</small></h1>
+    <h1>임장 지도 <small id="ver" style="font-size:11px;font-weight:400;color:var(--muted);margin-left:4px">v27.01.02 · 206</small></h1>
     <div class="sub">
       <span>사진매장 <b id="cTotal">0</b>곳</span>
       <span>오픈업 매출 확인 <b id="cOu">0</b>곳</span>
@@ -1195,7 +1195,7 @@ function rebuildZone(z) {
     const zp = ZP[z]; if (!zp || !map) return;
     const hh = hull(DATA.filter((d) => d.z === z).map((d) => ({ x: d.lo, y: d.la }))); if (hh.length < 3) return;
     zp.poly.setPaths([hh.map((p) => new naver.maps.LatLng(p.y, p.x))]);
-    const top = hh.reduce((a, p) => p.y > a.y ? p : a, hh[0]); zp.lab.setPosition(new naver.maps.LatLng(top.y, top.x));
+    layoutLabels();
   } catch (e) {}
 }
 function initMap() {
@@ -1223,6 +1223,7 @@ function initMap() {
   });
   const el = $("#map"), sync = () => el.classList.toggle("zoomed", map.getZoom() >= 17);
   naver.maps.Event.addListener(map, "zoom_changed", sync); sync();
+  naver.maps.Event.addListener(map, "idle", () => { try { layoutLabels(); } catch (e) {} });
   applyFilter();
 }
 // 권역 경계·라벨(paintAreas): 필터(브랜드·오픈업·방문)에 맞는 매장이 있는 권역만 표시하고, 라벨 수치도 걸러진 매장 기준으로 다시 계산
@@ -1235,25 +1236,49 @@ function paintAreas() {
   Object.entries(ZP).forEach(([z, o]) => { try {
     const all = DATA.filter((d) => d.z === z), rows = narrowed ? all.filter(pass) : all;
     const show = rows.length > 0 && (F.zone === "all" || F.zone === z);
-    o.poly.setMap(show ? map : null); o.lab.setMap(show ? map : null); if (!show) return;
+    o.ly = null; o.poly.setMap(show ? map : null); if (!show) return;
     const v = rows.filter((d) => d.hi != null && d.cls !== "closed").map((d) => d.hi + 400).sort((x, y) => x - y);
     const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, m = v.length >> 1, med = v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null;
     const col = avg == null ? "#6f7e8a" : ZTIER.find((t) => avg < t[0])[1];
     o.poly.setOptions({ fillColor: col, fillOpacity: avg == null ? 0.04 : (narrowed ? 0.08 : 0.12), strokeColor: col, strokeStyle: avg == null ? "shortdash" : "solid" });
-    const stat = avg == null ? " · 매출 미확인" : " · 평균 " + Math.round(avg).toLocaleString() + "만 (중앙값 " + Math.round(med).toLocaleString() + ")";
-    const txt = narrowed ? o.label + " · " + (bname ? bname + " " : "") + (F.q.trim() ? "'" + F.q.trim() + "' " : "") + rows.length + "곳" + stat : o.label + stat;
-    o.lab.setIcon({ content: '<div class="zl" style="color:#16212b;text-shadow:0 0 3px #fff,0 0 3px #fff">' + txt.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</div>", anchor: new naver.maps.Point(0, 0) });
+    const mp = avg == null ? "" : Math.round(avg).toLocaleString() + "만";
+    o.ly = { rows, narrowed, avg, n: rows.length,
+      s: o.label + (narrowed ? " " + rows.length + "곳" : "") + (mp ? " · " + mp : ""),  // 넓게 볼 때: 짧게
+      f: o.label + (narrowed ? " " + rows.length + "곳" : "") + (mp ? " · 평균 " + mp + " (중앙값 " + Math.round(med).toLocaleString() + ")" : " · 매출 미확인") };
   } catch (e) { console.warn("area", z, e); } });
+}
+// 권역 이름표 배치: 서로 겹치거나(걸러 볼 때는 매장 점을 덮거나) 하면 다른 쪽으로 옮기고, 자리가 없으면 숨긴다. 평균 매출 높은 권역이 먼저. 확대하면 다시 나온다
+let zlCtx = null;
+function layoutLabels() {
+  if (!map) return;
+  const pj = map.getProjection(), big = map.getZoom() >= 15, px = (d) => pj.fromCoordToOffset(new naver.maps.LatLng(d.mla, d.mlo));
+  if (!zlCtx) { zlCtx = document.createElement("canvas").getContext("2d"); zlCtx.font = '700 12px "Noto Sans KR", "Malgun Gothic", sans-serif'; }
+  const H = 20, put = [], dots = [], its = [];
+  Object.values(ZP).forEach((o) => { if (!o.ly) { o.lab.setMap(null); return; } const p = o.ly.rows.map(px); if (o.ly.narrowed) dots.push(...p); its.push([o, p]); });
+  const hit = (r) => put.some((q) => r[0] < q[2] + 3 && r[2] + 3 > q[0] && r[1] < q[3] + 2 && r[3] + 2 > q[1]) || dots.some((p) => p.x + 8 > r[0] && p.x - 8 < r[2] && p.y + 8 > r[1] && p.y - 8 < r[3]);
+  its.sort((a, b) => (b[0].ly.avg ?? -1) - (a[0].ly.avg ?? -1) || b[0].ly.n - a[0].ly.n);
+  let hid = 0;
+  its.forEach(([o, p]) => {
+    const t = big ? o.ly.f : o.ly.s, w = zlCtx.measureText(t).width + 18, xs = p.map((q) => q.x), ys = p.map((q) => q.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const c = [[cx, y0 - 10], [cx, y1 + 10 + H], [x1 + 11 + w / 2, cy + H / 2], [x0 - 11 - w / 2, cy + H / 2]].find(([x, y]) => !hit([x - w / 2, y - H, x + w / 2, y]));
+    if (!c) { hid++; o.lab.setMap(null); return; }
+    put.push([c[0] - w / 2, c[1] - H, c[0] + w / 2, c[1]]);
+    o.lab.setPosition(pj.fromOffsetToCoord(new naver.maps.Point(c[0], c[1])));
+    if (o.txt !== t) { o.txt = t; o.lab.setIcon({ content: '<div class="zl">' + t.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</div>", anchor: new naver.maps.Point(0, 0) }); }
+    o.lab.setMap(map);
+  });
+  window.__zl = { put, hid };
 }
 // 매물이 지금 있는 매장 자리(sk, 같은 건물 sb 제외)면 그 매장. 지도에는 매장 네모 하나로 합쳐 보이고, 매장이 필터로 가려질 때만 매물 마름모를 따로 보인다
 const lHost = (l) => (l && l.sk && !l.sb && DATA.find((d) => skey(d) === l.sk)) || null;
 function lHostSync() { if (!map) return; LIST.forEach((l, i) => { if (!LMK[i]) return; const h = l.sk && !l.sb ? lHost(l) : null; try { LMK[i].setMap(qOnly() || (h && h.bl === i && markers[h.id] && pass(h)) ? null : map); } catch (e) {} }); }
-function applyFilter() { if (!map) return; DATA.forEach((d) => markers[d.id] && markers[d.id].setMap(pass(d) ? map : null)); lHostSync(); lkSync(); try { paintAreas(); } catch (e) { console.warn("paintAreas", e); } }
+function applyFilter() { if (!map) return; DATA.forEach((d) => markers[d.id] && markers[d.id].setMap(pass(d) ? map : null)); lHostSync(); lkSync(); try { paintAreas(); layoutLabels(); } catch (e) { console.warn("paintAreas", e); } }
 // 검색 줄: 글자를 치면 바로 걸러지고, 아래 목록에서 브랜드나 매장 하나를 고를 수도 있다
 function qSync() {
   const on = qOnly(), n = on ? DATA.filter(pass).length : 0, c = $("#mqc");
   $("#qbar").classList.toggle("on", on); $("#mqx").hidden = !on; c.hidden = !on;
-  if (on) c.textContent = (F.zone !== "all" ? AREAL[F.zone] + " 안 " : "") + (n ? n + "곳만 표시 중" : "맞는 매장이 없습니다");
+  if (on) c.textContent = (F.zone !== "all" ? AREAL[F.zone] + " 안 " : "") + (n ? n + "곳만 표시 중 · 글자 = 권역 평균, 확대하면 더 나옴" : "맞는 매장이 없습니다");
 }
 function qSug() {
   const box = $("#mqs"), q = F.q.trim(); box.innerHTML = ""; box.hidden = true; if (!q || F.pick != null || q.includes(",")) return;
